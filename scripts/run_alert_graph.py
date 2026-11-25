@@ -1,11 +1,12 @@
-from langchain_groq import ChatGroq
+from app.adapters.llm.factory import build_chat_model
 
 from app.agents.alert_router import build_graph
 from app.agents.classifier import make_llm_classifier
 from app.core.config import get_settings
 
 settings = get_settings()
-model = ChatGroq(model=settings.groq_model, api_key=settings.groq_api_key, temperature=0)
+model = build_chat_model(settings)
+print("provider:", settings.llm_provider, "| model:", getattr(model, "model_name", "?"))
 app = build_graph(make_llm_classifier(model))
 
 alerts = [

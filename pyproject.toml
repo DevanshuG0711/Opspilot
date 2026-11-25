@@ -11,6 +11,7 @@ dependencies = [
     "langchain-core",
     "pydantic-settings",
     "langchain-groq",
+    "langchain-openai",
 ]
 
 [project.optional-dependencies]
