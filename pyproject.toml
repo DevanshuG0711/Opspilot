@@ -10,6 +10,7 @@ dependencies = [
     "langgraph",
     "langchain-core",
     "pydantic-settings",
+    "langchain-groq",
 ]
 
 [project.optional-dependencies]

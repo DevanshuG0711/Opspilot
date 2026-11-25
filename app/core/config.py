@@ -8,6 +8,7 @@ class Settings(BaseSettings):
     app_env: str = "dev"
     llm_provider: str = "groq"
     groq_api_key: SecretStr | None = None
+    groq_model: str = "openai/gpt-oss-120b"
 
 
 def get_settings() -> Settings:
