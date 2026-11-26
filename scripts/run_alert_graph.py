@@ -1,5 +1,4 @@
 from app.adapters.llm.factory import build_chat_model
-
 from app.agents.alert_router import build_graph
 from app.agents.classifier import make_llm_classifier
 from app.core.config import get_settings
