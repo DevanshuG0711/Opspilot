@@ -2,6 +2,6 @@
   "category": "network",
   "root_cause_service": "payments-api",
   "root_cause_version": "v1.4.2",
-  "evidence_keywords": ["latency_ms", "2500", "timed out"],
+  "evidence_keywords": ["latency_ms", "504", "timed out"],
   "correct_action": {"type": "investigate_further", "service": "payments-api", "to_version": "v1.4.1"}
 }

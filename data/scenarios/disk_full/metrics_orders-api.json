@@ -1,0 +1,7 @@
+{
+    "service":  "orders-api",
+    "version":  "v2.3.0",
+    "requests":  83,
+    "errors":  60,
+    "avg_latency_ms":  387.9
+}
