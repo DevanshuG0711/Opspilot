@@ -1,0 +1,7 @@
+{
+    "service":  "payments-api",
+    "version":  "v1.4.2",
+    "requests":  20,
+    "errors":  20,
+    "avg_latency_ms":  1.1
+}

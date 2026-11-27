@@ -1,0 +1,6 @@
+{
+  "id": "bad_deploy",
+  "service": "orders-api",
+  "severity": "high",
+  "summary": "orders-api: 100% of POST /orders requests are failing with 502"
+}

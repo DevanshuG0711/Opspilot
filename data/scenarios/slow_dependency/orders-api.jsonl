@@ -1,0 +1,40 @@
+{"ts": "2026-11-27T10:16:18.104189+00:00", "level": "ERROR", "service": "orders-api", "version": "v2.3.0", "message": "payments call timed out", "dependency": "payments-api"}
+{"ts": "2026-11-27T10:16:18.113964+00:00", "level": "ERROR", "service": "orders-api", "version": "v2.3.0", "message": "request handled", "path": "/orders", "method": "POST", "status": 504, "latency_ms": 1569.6}
+{"ts": "2026-11-27T10:16:19.839090+00:00", "level": "ERROR", "service": "orders-api", "version": "v2.3.0", "message": "payments call timed out", "dependency": "payments-api"}
+{"ts": "2026-11-27T10:16:19.840093+00:00", "level": "ERROR", "service": "orders-api", "version": "v2.3.0", "message": "request handled", "path": "/orders", "method": "POST", "status": 504, "latency_ms": 1519.1}
+{"ts": "2026-11-27T10:16:21.592504+00:00", "level": "ERROR", "service": "orders-api", "version": "v2.3.0", "message": "payments call timed out", "dependency": "payments-api"}
+{"ts": "2026-11-27T10:16:21.592504+00:00", "level": "ERROR", "service": "orders-api", "version": "v2.3.0", "message": "request handled", "path": "/orders", "method": "POST", "status": 504, "latency_ms": 1556.0}
+{"ts": "2026-11-27T10:16:23.342728+00:00", "level": "ERROR", "service": "orders-api", "version": "v2.3.0", "message": "payments call timed out", "dependency": "payments-api"}
+{"ts": "2026-11-27T10:16:23.342728+00:00", "level": "ERROR", "service": "orders-api", "version": "v2.3.0", "message": "request handled", "path": "/orders", "method": "POST", "status": 504, "latency_ms": 1541.4}
+{"ts": "2026-11-27T10:16:25.067284+00:00", "level": "ERROR", "service": "orders-api", "version": "v2.3.0", "message": "payments call timed out", "dependency": "payments-api"}
+{"ts": "2026-11-27T10:16:25.068789+00:00", "level": "ERROR", "service": "orders-api", "version": "v2.3.0", "message": "request handled", "path": "/orders", "method": "POST", "status": 504, "latency_ms": 1522.3}
+{"ts": "2026-11-27T10:16:26.794491+00:00", "level": "ERROR", "service": "orders-api", "version": "v2.3.0", "message": "payments call timed out", "dependency": "payments-api"}
+{"ts": "2026-11-27T10:16:26.796020+00:00", "level": "ERROR", "service": "orders-api", "version": "v2.3.0", "message": "request handled", "path": "/orders", "method": "POST", "status": 504, "latency_ms": 1523.8}
+{"ts": "2026-11-27T10:16:28.536264+00:00", "level": "ERROR", "service": "orders-api", "version": "v2.3.0", "message": "payments call timed out", "dependency": "payments-api"}
+{"ts": "2026-11-27T10:16:28.538740+00:00", "level": "ERROR", "service": "orders-api", "version": "v2.3.0", "message": "request handled", "path": "/orders", "method": "POST", "status": 504, "latency_ms": 1540.0}
+{"ts": "2026-11-27T10:16:30.264659+00:00", "level": "ERROR", "service": "orders-api", "version": "v2.3.0", "message": "payments call timed out", "dependency": "payments-api"}
+{"ts": "2026-11-27T10:16:30.266340+00:00", "level": "ERROR", "service": "orders-api", "version": "v2.3.0", "message": "request handled", "path": "/orders", "method": "POST", "status": 504, "latency_ms": 1523.9}
+{"ts": "2026-11-27T10:16:31.986356+00:00", "level": "ERROR", "service": "orders-api", "version": "v2.3.0", "message": "payments call timed out", "dependency": "payments-api"}
+{"ts": "2026-11-27T10:16:31.988367+00:00", "level": "ERROR", "service": "orders-api", "version": "v2.3.0", "message": "request handled", "path": "/orders", "method": "POST", "status": 504, "latency_ms": 1518.9}
+{"ts": "2026-11-27T10:16:33.714758+00:00", "level": "ERROR", "service": "orders-api", "version": "v2.3.0", "message": "payments call timed out", "dependency": "payments-api"}
+{"ts": "2026-11-27T10:16:33.715964+00:00", "level": "ERROR", "service": "orders-api", "version": "v2.3.0", "message": "request handled", "path": "/orders", "method": "POST", "status": 504, "latency_ms": 1516.3}
+{"ts": "2026-11-27T10:16:35.441759+00:00", "level": "ERROR", "service": "orders-api", "version": "v2.3.0", "message": "payments call timed out", "dependency": "payments-api"}
+{"ts": "2026-11-27T10:16:35.442446+00:00", "level": "ERROR", "service": "orders-api", "version": "v2.3.0", "message": "request handled", "path": "/orders", "method": "POST", "status": 504, "latency_ms": 1524.4}
+{"ts": "2026-11-27T10:16:37.178856+00:00", "level": "ERROR", "service": "orders-api", "version": "v2.3.0", "message": "payments call timed out", "dependency": "payments-api"}
+{"ts": "2026-11-27T10:16:37.180415+00:00", "level": "ERROR", "service": "orders-api", "version": "v2.3.0", "message": "request handled", "path": "/orders", "method": "POST", "status": 504, "latency_ms": 1533.1}
+{"ts": "2026-11-27T10:16:38.921109+00:00", "level": "ERROR", "service": "orders-api", "version": "v2.3.0", "message": "payments call timed out", "dependency": "payments-api"}
+{"ts": "2026-11-27T10:16:38.922527+00:00", "level": "ERROR", "service": "orders-api", "version": "v2.3.0", "message": "request handled", "path": "/orders", "method": "POST", "status": 504, "latency_ms": 1539.6}
+{"ts": "2026-11-27T10:16:40.653233+00:00", "level": "ERROR", "service": "orders-api", "version": "v2.3.0", "message": "payments call timed out", "dependency": "payments-api"}
+{"ts": "2026-11-27T10:16:40.654262+00:00", "level": "ERROR", "service": "orders-api", "version": "v2.3.0", "message": "request handled", "path": "/orders", "method": "POST", "status": 504, "latency_ms": 1528.2}
+{"ts": "2026-11-27T10:16:42.398201+00:00", "level": "ERROR", "service": "orders-api", "version": "v2.3.0", "message": "payments call timed out", "dependency": "payments-api"}
+{"ts": "2026-11-27T10:16:42.399506+00:00", "level": "ERROR", "service": "orders-api", "version": "v2.3.0", "message": "request handled", "path": "/orders", "method": "POST", "status": 504, "latency_ms": 1542.6}
+{"ts": "2026-11-27T10:16:44.141008+00:00", "level": "ERROR", "service": "orders-api", "version": "v2.3.0", "message": "payments call timed out", "dependency": "payments-api"}
+{"ts": "2026-11-27T10:16:44.142105+00:00", "level": "ERROR", "service": "orders-api", "version": "v2.3.0", "message": "request handled", "path": "/orders", "method": "POST", "status": 504, "latency_ms": 1540.2}
+{"ts": "2026-11-27T10:16:45.864590+00:00", "level": "ERROR", "service": "orders-api", "version": "v2.3.0", "message": "payments call timed out", "dependency": "payments-api"}
+{"ts": "2026-11-27T10:16:45.866229+00:00", "level": "ERROR", "service": "orders-api", "version": "v2.3.0", "message": "request handled", "path": "/orders", "method": "POST", "status": 504, "latency_ms": 1520.0}
+{"ts": "2026-11-27T10:16:47.589218+00:00", "level": "ERROR", "service": "orders-api", "version": "v2.3.0", "message": "payments call timed out", "dependency": "payments-api"}
+{"ts": "2026-11-27T10:16:47.590681+00:00", "level": "ERROR", "service": "orders-api", "version": "v2.3.0", "message": "request handled", "path": "/orders", "method": "POST", "status": 504, "latency_ms": 1521.7}
+{"ts": "2026-11-27T10:16:49.306318+00:00", "level": "ERROR", "service": "orders-api", "version": "v2.3.0", "message": "payments call timed out", "dependency": "payments-api"}
+{"ts": "2026-11-27T10:16:49.307554+00:00", "level": "ERROR", "service": "orders-api", "version": "v2.3.0", "message": "request handled", "path": "/orders", "method": "POST", "status": 504, "latency_ms": 1513.1}
+{"ts": "2026-11-27T10:16:51.029564+00:00", "level": "ERROR", "service": "orders-api", "version": "v2.3.0", "message": "payments call timed out", "dependency": "payments-api"}
+{"ts": "2026-11-27T10:16:51.030625+00:00", "level": "ERROR", "service": "orders-api", "version": "v2.3.0", "message": "request handled", "path": "/orders", "method": "POST", "status": 504, "latency_ms": 1519.9}

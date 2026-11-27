@@ -1,0 +1,7 @@
+{
+  "category": "deployment",
+  "root_cause_service": "payments-api",
+  "root_cause_version": "v1.4.2",
+  "evidence_keywords": ["db_pool_exhausted", "v1.4.2", "connection pool"],
+  "correct_action": {"type": "rollback", "service": "payments-api", "to_version": "v1.4.1"}
+}
