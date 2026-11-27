@@ -1,0 +1,39 @@
+import os
+
+import httpx
+from fastapi import FastAPI, HTTPException
+
+from fake_services.common.telemetry import JsonLogger, Metrics, add_observability
+
+SERVICE = "orders-api"
+VERSION = os.getenv("SERVICE_VERSION", "v2.3.0")
+PAYMENTS_URL = os.getenv("PAYMENTS_URL", "http://127.0.0.1:8002")
+
+logger = JsonLogger(SERVICE, VERSION)
+metrics = Metrics()
+app = FastAPI(title=SERVICE)
+add_observability(app, logger, metrics)
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "service": SERVICE, "version": VERSION}
+
+
+@app.get("/metrics")
+def get_metrics():
+    return {"service": SERVICE, "version": VERSION, **metrics.snapshot()}
+
+
+@app.post("/orders")
+def create_order():
+    try:
+        resp = httpx.post(f"{PAYMENTS_URL}/charge", timeout=1.5)
+        resp.raise_for_status()
+    except httpx.TimeoutException:
+        logger.log("ERROR", "payments call timed out", dependency="payments-api")
+        raise HTTPException(status_code=504, detail="payments timeout")
+    except httpx.HTTPError as exc:
+        logger.log("ERROR", "payments call failed", dependency="payments-api", error=str(exc))
+        raise HTTPException(status_code=502, detail="payments failed")
+    return {"order_id": f"ord-{metrics.requests}", "status": "created"}
