@@ -28,7 +28,7 @@ def build_agent(model, tools, max_steps: int = 6):
             else:
                 try:
                     output = tool.invoke(call["args"])
-                except Exception as exc:
+                except Exception as exc:  # noqa: BLE001 - a crashing tool must not crash the agent
                     output = f"Error: {exc}"
             results.append(ToolMessage(content=str(output), tool_call_id=call["id"]))
         return {"messages": results}

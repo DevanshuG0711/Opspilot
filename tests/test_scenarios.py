@@ -41,6 +41,7 @@ def test_rollback_target_matches_deploy_history():
         assert match, "root-cause deploy not found in history"
         assert match[-1]["previous_version"] == answer["correct_action"]["to_version"]
 
+
 def test_evidence_keywords_really_appear_in_the_data():
     names = [
         "orders-api.jsonl",
