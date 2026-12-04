@@ -1,0 +1,97 @@
+{
+  "mode": "agent",
+  "provider": "groq",
+  "average": 8.11,
+  "rows": [
+    {
+      "scenario": "bad_deploy",
+      "run": 1,
+      "steps": 6,
+      "score": 7.0,
+      "service_ok": true,
+      "evidence": 0.67,
+      "action_ok": false,
+      "mentioned_red_herring": false
+    },
+    {
+      "scenario": "bad_deploy",
+      "run": 2,
+      "steps": 3,
+      "score": 9.0,
+      "service_ok": true,
+      "evidence": 0.67,
+      "action_ok": true,
+      "mentioned_red_herring": false
+    },
+    {
+      "scenario": "bad_deploy",
+      "run": 3,
+      "steps": 3,
+      "score": 9.0,
+      "service_ok": true,
+      "evidence": 0.67,
+      "action_ok": true,
+      "mentioned_red_herring": false
+    },
+    {
+      "scenario": "disk_full",
+      "run": 1,
+      "steps": 6,
+      "score": 9.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": true
+    },
+    {
+      "scenario": "disk_full",
+      "run": 2,
+      "steps": 5,
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false
+    },
+    {
+      "scenario": "disk_full",
+      "run": 3,
+      "steps": 6,
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false
+    },
+    {
+      "scenario": "slow_dependency",
+      "run": 1,
+      "steps": 5,
+      "score": 5.0,
+      "service_ok": false,
+      "evidence": 0.67,
+      "action_ok": true,
+      "mentioned_red_herring": false
+    },
+    {
+      "scenario": "slow_dependency",
+      "run": 2,
+      "steps": 6,
+      "score": 5.0,
+      "service_ok": false,
+      "evidence": 0.67,
+      "action_ok": true,
+      "mentioned_red_herring": false
+    },
+    {
+      "scenario": "slow_dependency",
+      "run": 3,
+      "steps": 6,
+      "score": 9.0,
+      "service_ok": true,
+      "evidence": 0.67,
+      "action_ok": true,
+      "mentioned_red_herring": false
+    }
+  ]
+}

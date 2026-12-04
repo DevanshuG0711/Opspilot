@@ -1,0 +1,37 @@
+{
+  "mode": "baseline",
+  "provider": "groq",
+  "average": 1.0,
+  "rows": [
+    {
+      "scenario": "bad_deploy",
+      "run": 1,
+      "steps": 0,
+      "score": 1.0,
+      "service_ok": false,
+      "evidence": 0.0,
+      "action_ok": false,
+      "mentioned_red_herring": false
+    },
+    {
+      "scenario": "disk_full",
+      "run": 1,
+      "steps": 0,
+      "score": 1.0,
+      "service_ok": false,
+      "evidence": 0.0,
+      "action_ok": false,
+      "mentioned_red_herring": false
+    },
+    {
+      "scenario": "slow_dependency",
+      "run": 1,
+      "steps": 0,
+      "score": 1.0,
+      "service_ok": false,
+      "evidence": 0.0,
+      "action_ok": false,
+      "mentioned_red_herring": false
+    }
+  ]
+}
