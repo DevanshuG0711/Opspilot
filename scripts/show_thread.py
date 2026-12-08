@@ -24,20 +24,36 @@ with open_checkpointer(settings.database_url.get_secret_value()) as saver:
         print("recent threads:", *threads[:10], sep="\n  ")
         sys.exit()
 
-    config = {"configurable": {"thread_id": sys.argv[1]}}
-    history = list(saver.list(config))  # newest first
+    # checkpoint_ns "" = the main graph only. Agents running inside a node (the specialists)
+    # save their own checkpoints in the same thread under a different namespace.
+    main = {"configurable": {"thread_id": sys.argv[1], "checkpoint_ns": ""}}
+    history = list(saver.list(main))  # newest first
     if not history:
         sys.exit(f"no checkpoints for thread {sys.argv[1]!r}")
+    everything = list(saver.list({"configurable": {"thread_id": sys.argv[1]}}))
+    print(
+        f"main graph: {len(history)} checkpoints | inner agents: {len(everything) - len(history)}"
+    )
 
     for cp in reversed(history):  # print oldest first, like a timeline
         values = cp.checkpoint["channel_values"]
-        messages = values.get("messages", [])
-        last = type(messages[-1]).__name__ if messages else "-"
         step, source = cp.metadata["step"], cp.metadata["source"]
-        print(
-            f"step {step:>2}  {source:6} messages={len(messages):>2} "
-            f"agent_steps={values.get('steps', '-')}  last={last}"
-        )
+        if "findings" in values or "answer" in values:  # multi-agent thread
+            names = [f["specialist"] for f in values.get("findings", [])]
+            done = "yes" if values.get("answer") else "no"
+            print(f"step {step:>2}  {source:6} findings={names}  answer={done}")
+        else:  # single-agent thread
+            messages = values.get("messages", [])
+            last = type(messages[-1]).__name__ if messages else "-"
+            print(
+                f"step {step:>2}  {source:6} messages={len(messages):>2} "
+                f"agent_steps={values.get('steps', '-')}  last={last}"
+            )
 
-    final = history[0].checkpoint["channel_values"]["messages"][-1]
-    print("\nfinal answer, loaded from Postgres:\n" + final.text)
+    latest = history[0].checkpoint["channel_values"]
+    messages = latest.get("messages", [])
+    final = latest.get("answer") or (messages[-1].text if messages else "")
+    if final:
+        print("\nfinal answer, loaded from Postgres:\n" + final)
+    else:
+        print("\nno final answer saved: this investigation did not finish (it crashed or paused)")

@@ -1,12 +1,16 @@
 import json
 import sys
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 
 from app.adapters.llm.factory import build_chat_model
 from app.adapters.runbooks.factory import build_runbook_search
-from app.adapters.telemetry.local import LocalTelemetry
+from app.adapters.telemetry.local import KNOWN_SERVICES, LocalTelemetry
 from app.agents.prompts import INVESTIGATOR_PROMPT
+from app.agents.specialists import make_specialist_runner
+from app.agents.supervisor import build_supervisor
+from app.agents.synthesizer import make_synthesizer
 from app.agents.tool_agent import build_agent
 from app.core.config import get_settings
 from app.evals.scoring import MAX_SCORE, score_answer
@@ -16,6 +20,7 @@ from app.tools.telemetry_tools import make_telemetry_tools
 SCENARIOS = Path("data/scenarios")
 RUNS_PER_SCENARIO = 3
 MAX_STEPS = 10
+PAUSE_SECONDS = 5  # breathing room between runs so the per-minute LLM limit can refill
 
 
 def read_json(path: Path) -> dict:
@@ -50,6 +55,22 @@ def make_agent_runner(settings):
     return run, type(runbooks).__name__
 
 
+def make_multi_runner(settings):
+    """Supervisor + 3 parallel specialists + synthesizer (Week 2 Step 3)."""
+    model = build_chat_model(settings)
+    runbooks = build_runbook_search(settings)
+    synthesize = make_synthesizer(model, make_runbook_tools(runbooks))
+
+    def run(folder: Path, alert: dict) -> tuple[str, str]:
+        tools = make_telemetry_tools(LocalTelemetry(folder))
+        specialists = make_specialist_runner(model, tools, sorted(KNOWN_SERVICES))
+        graph = build_supervisor(specialists, synthesize)
+        result = graph.invoke({"alert": json.dumps(alert), "findings": []})
+        return result["answer"], "-"  # steps are spread over 4 agents; not comparable
+
+    return run, type(runbooks).__name__
+
+
 def row_text(r: dict) -> str:
     head = f"{r['scenario']:18} {r['run']:>3} {r['steps']:>5} {r['score']:>5}"
     tail = f"{r['service_ok']!s:7} {r['evidence']:>8} {r['action_ok']!s:6}"
@@ -60,6 +81,9 @@ settings = get_settings()
 mode = sys.argv[1] if len(sys.argv) > 1 else "baseline"
 if mode == "agent":
     run, runbooks_used = make_agent_runner(settings)
+    runs = RUNS_PER_SCENARIO
+elif mode == "multi":
+    run, runbooks_used = make_multi_runner(settings)
     runs = RUNS_PER_SCENARIO
 else:
     run, runbooks_used = dumb_baseline, None
@@ -72,13 +96,17 @@ for folder in sorted(p for p in SCENARIOS.iterdir() if p.is_dir()):
     answer = read_json(folder / "answer.json")
     for i in range(runs):
         base = {"scenario": folder.name, "run": i + 1}
+        if rows and mode != "baseline":
+            time.sleep(PAUSE_SECONDS)
         try:
             text, steps = run(folder, alert)
         except Exception as exc:  # noqa: BLE001 - one failed run must not stop the benchmark
             rows.append({**base, "failed": True, "error": str(exc)[:300]})
+            print(f"  {folder.name} run {i + 1}: FAILED", flush=True)
             continue
         scored_row = score_answer(text, answer)
         rows.append({**base, "failed": False, "steps": steps, "answer_text": text, **scored_row})
+        print(f"  {folder.name} run {i + 1}: score {scored_row['score']}", flush=True)
 
 print("scenario            run steps score  service evidence action herring")
 for r in rows:

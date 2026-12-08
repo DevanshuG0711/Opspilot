@@ -1,50 +1,82 @@
+"""Run one investigation on a scenario.
+
+Usage:
+    python scripts/run_scenario.py <scenario>            -> single agent
+    python scripts/run_scenario.py <scenario> --multi    -> supervisor + 3 parallel specialists
+    add --no-db to skip Postgres checkpointing (e.g. on the office network)
+"""
+
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
 from app.adapters.llm.factory import build_chat_model
 from app.adapters.runbooks.factory import build_runbook_search
-from app.adapters.telemetry.local import LocalTelemetry
+from app.adapters.telemetry.local import KNOWN_SERVICES, LocalTelemetry
 from app.agents.prompts import INVESTIGATOR_PROMPT
+from app.agents.specialists import make_specialist_runner
+from app.agents.supervisor import build_supervisor
+from app.agents.synthesizer import make_synthesizer
 from app.agents.tool_agent import build_agent
 from app.core.config import get_settings
 from app.persistence.checkpointer import open_checkpointer
 from app.tools.runbook_tools import make_runbook_tools
 from app.tools.telemetry_tools import make_telemetry_tools
 
-name = sys.argv[1] if len(sys.argv) > 1 else "bad_deploy"
+args = [a for a in sys.argv[1:] if not a.startswith("--")]
+multi = "--multi" in sys.argv
+name = args[0] if args else "bad_deploy"
 folder = Path("data/scenarios") / name
 alert = (folder / "alert.json").read_text(encoding="utf-8")
 
 settings = get_settings()
 model = build_chat_model(settings)
 runbooks = build_runbook_search(settings)
-print("runbooks:", type(runbooks).__name__)
-tools = make_telemetry_tools(LocalTelemetry(folder)) + make_runbook_tools(runbooks)
+print("runbooks:", type(runbooks).__name__, "| mode:", "multi" if multi else "single")
+telemetry_tools = make_telemetry_tools(LocalTelemetry(folder))
+runbook_tools = make_runbook_tools(runbooks)
 
 # One thread per investigation: every saved step is stored under this id.
-thread_id = f"{name}-{datetime.now(UTC):%Y%m%d-%H%M%S}"
+thread_id = f"{name}-{'multi-' if multi else ''}{datetime.now(UTC):%Y%m%d-%H%M%S}"
 config = {"configurable": {"thread_id": thread_id}}
-db_url = settings.database_url.get_secret_value() if settings.database_url else None
+use_db = settings.database_url and "--no-db" not in sys.argv  # office network blocks 5432
+db_url = settings.database_url.get_secret_value() if use_db else None
 
 with open_checkpointer(db_url) as checkpointer:
     print("checkpointer:", type(checkpointer).__name__, "| thread:", thread_id)
-    agent = build_agent(model, tools, max_steps=10, checkpointer=checkpointer)
-    result = agent.invoke(
-        {
-            "messages": [("system", INVESTIGATOR_PROMPT), ("human", f"Alert:\n{alert}")],
-            "steps": 0,
-        },
-        config=config,
-    )
-    saved = len(list(checkpointer.list(config))) if checkpointer else 0
-
-for m in result["messages"][2:]:
-    calls = getattr(m, "tool_calls", None)
-    if calls:
-        print("ASK  ", [(c["name"], c["args"]) for c in calls])
-    elif type(m).__name__ == "ToolMessage":
-        print("GOT  ", m.content[:150], "...")
+    if multi:
+        graph = build_supervisor(
+            make_specialist_runner(model, telemetry_tools, sorted(KNOWN_SERVICES)),
+            make_synthesizer(model, runbook_tools),
+            checkpointer=checkpointer,
+        )
+        result = graph.invoke({"alert": alert, "findings": []}, config=config)
     else:
-        print("FINAL", m.text)  # .text drops Luna's encrypted reasoning blocks
-print("steps:", result["steps"], "| checkpoints saved:", saved)
+        agent = build_agent(
+            model, telemetry_tools + runbook_tools, max_steps=10, checkpointer=checkpointer
+        )
+        result = agent.invoke(
+            {
+                "messages": [("system", INVESTIGATOR_PROMPT), ("human", f"Alert:\n{alert}")],
+                "steps": 0,
+            },
+            config=config,
+        )
+    main_graph = {"configurable": {"thread_id": thread_id, "checkpoint_ns": ""}}
+    saved = len(list(checkpointer.list(main_graph))) if checkpointer else 0
+
+if multi:
+    for f in result["findings"]:
+        print(f"\n== {f['specialist']} ==\n{f['summary']}")
+    print("\nFINAL", result["answer"])
+    print("checkpoints saved:", saved)
+else:
+    for m in result["messages"][2:]:
+        calls = getattr(m, "tool_calls", None)
+        if calls:
+            print("ASK  ", [(c["name"], c["args"]) for c in calls])
+        elif type(m).__name__ == "ToolMessage":
+            print("GOT  ", m.content[:150], "...")
+        else:
+            print("FINAL", m.text)  # .text drops Luna's encrypted reasoning blocks
+    print("steps:", result["steps"], "| checkpoints saved:", saved)
