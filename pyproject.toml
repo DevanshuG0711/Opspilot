@@ -15,6 +15,7 @@ dependencies = [
     "fastapi",
     "uvicorn",
     "httpx",
+    "azure-cosmos",
 ]
 
 [project.optional-dependencies]
