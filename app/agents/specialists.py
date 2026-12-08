@@ -34,15 +34,16 @@ def make_specialist_runner(
     """Build the run_specialist function the supervisor graph calls for each specialist."""
     by_name = {t.name: t for t in tools}
 
-    def run_specialist(name: str, alert: str) -> str:
+    def run_specialist(name: str, alert: str, question: str = "") -> str:
         tool = by_name[SPECIALIST_TOOLS[name]]
         agent = build_agent(model, [tool], max_steps=max_steps)
         prompt = SPECIALIST_PROMPT.format(
             name=name, focus=FOCUS[name], services=", ".join(services)
         )
-        result = agent.invoke(
-            {"messages": [("system", prompt), ("human", f"Alert:\n{alert}")], "steps": 0}
-        )
+        task = f"Alert:\n{alert}"
+        if question:  # a critic follow-up: answer this specific question
+            task += f"\n\nFollow-up question from the incident review: {question}"
+        result = agent.invoke({"messages": [("system", prompt), ("human", task)], "steps": 0})
         return result["messages"][-1].text
 
     return run_specialist
