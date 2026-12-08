@@ -1,0 +1,6 @@
+{
+  "id": "memory_leak",
+  "service": "orders-api",
+  "severity": "medium",
+  "summary": "orders-api: about a third of POST /orders requests failing with 502"
+}

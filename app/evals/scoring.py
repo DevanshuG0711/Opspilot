@@ -2,10 +2,13 @@ import re
 
 DASHES = "‐‑‒–—−"
 MAX_SCORE = 10.0
+# Regex patterns searched in the proposed-action part of the answer.
 ACTION_WORDS = {
     "rollback": ["rollback", "roll back", "revert"],
     "free_disk_space": ["disk", "space"],
     "investigate_further": ["investigat", "diagnos"],
+    # the verb only: "worker restarts" / "was restarted" describe evidence, not an action
+    "restart": [r"\brestart(?!s\b|ed\b)"],
 }
 # "do not roll back", "would not propose a rollback", "instead of reverting" ...
 NEGATION_BEFORE = re.compile(
@@ -42,9 +45,9 @@ def action_part(text: str) -> str:
     return text[at:] if at >= 0 else text
 
 
-def mentions(text: str, word: str) -> bool:
-    """True if word appears at least once without a negation just before it."""
-    for m in re.finditer(re.escape(word), text):
+def mentions(text: str, pattern: str) -> bool:
+    """True if pattern matches at least once without a negation just before it."""
+    for m in re.finditer(pattern, text):
         if not NEGATION_BEFORE.search(text[: m.start()]):
             return True
     return False

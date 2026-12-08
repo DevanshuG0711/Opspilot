@@ -1,4 +1,5 @@
 import json
+import os
 import sys
 import time
 from datetime import UTC, datetime
@@ -6,7 +7,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, Request
 
-LOG_DIR = Path("logs")
+LOG_DIR = Path(os.getenv("LOG_DIR", "logs"))  # the scenario recorder points this at a temp folder
 
 
 class JsonLogger:

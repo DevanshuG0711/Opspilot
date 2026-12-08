@@ -7,8 +7,14 @@ from fake_services.common.telemetry import JsonLogger, Metrics, add_observabilit
 
 SERVICE = "payments-api"
 VERSION = os.getenv("SERVICE_VERSION", "v1.4.2")
-FAULT_MODE = os.getenv("FAULT_MODE", "none")  # none | slow | errors
+FAULT_MODE = os.getenv("FAULT_MODE", "none")  # none | slow | errors | disk_full | memory_leak
 DISK_USED_PERCENT = 97 if FAULT_MODE == "disk_full" else 41
+
+
+def memory_used_percent() -> int:
+    """Normal: flat. memory_leak: climbs with every request until it hits the ceiling."""
+    return min(99, 85 + metrics.requests) if FAULT_MODE == "memory_leak" else 38
+
 
 logger = JsonLogger(SERVICE, VERSION)
 metrics = Metrics()
@@ -27,6 +33,7 @@ def get_metrics():
         "service": SERVICE,
         "version": VERSION,
         "disk_used_percent": DISK_USED_PERCENT,
+        "memory_used_percent": memory_used_percent(),
         **metrics.snapshot(),
     }
 
@@ -46,4 +53,15 @@ async def charge():
             disk_used_percent=DISK_USED_PERCENT,
         )
         raise HTTPException(status_code=500, detail="internal error")
+    if FAULT_MODE == "memory_leak":
+        used = memory_used_percent()
+        logger.log("WARN", "high memory usage", memory_used_percent=used)
+        if metrics.requests % 3 == 2:  # roughly every third request the worker dies
+            logger.log(
+                "ERROR",
+                "worker ran out of memory and was restarted",
+                error="out_of_memory",
+                memory_used_percent=used,
+            )
+            raise HTTPException(status_code=503, detail="worker restarting")
     return {"charge_id": f"ch-{metrics.requests}", "status": "charged"}

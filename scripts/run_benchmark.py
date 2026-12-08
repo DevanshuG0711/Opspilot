@@ -85,6 +85,7 @@ def row_text(r: dict) -> str:
 
 settings = get_settings()
 mode = sys.argv[1] if len(sys.argv) > 1 else "baseline"
+only = set(sys.argv[2:])  # optional: run only these scenarios, e.g. `critic memory_leak`
 if mode == "agent":
     run, runbooks_used = make_agent_runner(settings)
     runs = RUNS_PER_SCENARIO
@@ -97,7 +98,12 @@ else:
 print("runbooks:", runbooks_used)
 
 rows = []
-for folder in sorted(p for p in SCENARIOS.iterdir() if p.is_dir()):
+folders = sorted(p for p in SCENARIOS.iterdir() if p.is_dir() and (not only or p.name in only))
+if only and len(folders) != len(only):
+    sys.exit(
+        f"unknown scenario in {sorted(only)}; known: {sorted(p.name for p in SCENARIOS.iterdir())}"
+    )
+for folder in folders:
     alert = read_json(folder / "alert.json")
     answer = read_json(folder / "answer.json")
     for i in range(runs):

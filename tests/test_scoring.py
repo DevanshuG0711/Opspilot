@@ -60,6 +60,14 @@ def test_action_words_in_the_evidence_do_not_count():
     assert score_answer(text, ANSWER)["action_ok"] is False  # 'revert' is only evidence
 
 
+def test_restart_means_the_verb_not_worker_restarts_in_the_evidence():
+    oom = {**SLOW, "correct_action": {"type": "restart"}}
+    look = numbered("payments-api", "504", "Investigate memory growth and worker restarts.")
+    assert score_answer(look, oom)["action_ok"] is False
+    act = numbered("payments-api", "504", "With approval, restart payments-api, then investigate.")
+    assert score_answer(act, oom)["action_ok"] is True
+
+
 def test_ruling_out_the_red_herring_in_evidence_is_free_but_blaming_it_costs():
     ruled_out = numbered(
         "payments-api", "disk_full; the v1.4.2 deploy is unrelated", "Free disk space."

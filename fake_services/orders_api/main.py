@@ -8,6 +8,7 @@ from fake_services.common.telemetry import JsonLogger, Metrics, add_observabilit
 SERVICE = "orders-api"
 VERSION = os.getenv("SERVICE_VERSION", "v2.3.0")
 PAYMENTS_URL = os.getenv("PAYMENTS_URL", "http://127.0.0.1:8002")
+FAULT_MODE = os.getenv("FAULT_MODE", "none")  # none | bad_config
 
 logger = JsonLogger(SERVICE, VERSION)
 metrics = Metrics()
@@ -36,4 +37,11 @@ def create_order():
     except httpx.HTTPError as exc:
         logger.log("ERROR", "payments call failed", dependency="payments-api", error=str(exc))
         raise HTTPException(status_code=502, detail="payments failed")
+    if FAULT_MODE == "bad_config":  # v2.3.0 reads orders through a cache that was never configured
+        logger.log(
+            "ERROR",
+            "order cache misconfigured: ORDER_CACHE_URL is not set",
+            error="config_missing",
+        )
+        raise HTTPException(status_code=500, detail="internal error")
     return {"order_id": f"ord-{metrics.requests}", "status": "created"}

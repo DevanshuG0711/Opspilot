@@ -1,0 +1,9 @@
+{
+  "service": "payments-api",
+  "version": "v1.4.2",
+  "disk_used_percent": 41,
+  "memory_used_percent": 99,
+  "requests": 21,
+  "errors": 7,
+  "avg_latency_ms": 2.3
+}
