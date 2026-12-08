@@ -1,12 +1,16 @@
 import re
 
-DASHES = "\u2010\u2011\u2012\u2013\u2014\u2212"
+DASHES = "‐‑‒–—−"
 MAX_SCORE = 10.0
 ACTION_WORDS = {
     "rollback": ["rollback", "roll back", "revert"],
     "free_disk_space": ["disk", "space"],
-    "investigate_further": ["investigat", "latency", "timeout"],
+    "investigate_further": ["investigat", "diagnos"],
 }
+# "do not roll back", "would not propose a rollback", "instead of reverting" ...
+NEGATION_BEFORE = re.compile(
+    r"\b(?:not|no|never|don't|avoid|without|instead of|rather than)\b[^.;\n]{0,30}$"
+)
 
 
 def normalize(text: str) -> str:
@@ -14,6 +18,36 @@ def normalize(text: str) -> str:
     for ch in DASHES:
         text = text.replace(ch, "-")
     return text.lower()
+
+
+def numbered_item(text: str, n: int, last: bool = False) -> str:
+    """Text of item n in a '1) ... 2) ... 3) ...' answer, or '' if there is none.
+
+    last=True takes the last 'n.' (evidence can contain its own small numbered list).
+    """
+    starts = [m.end() for m in re.finditer(rf"(?:^|\n)\W*{n}\s*[.)]", text)]
+    if not starts:
+        return ""
+    start = starts[-1] if last else starts[0]
+    nxt = re.search(rf"(?:^|\n)\W*{n + 1}\s*[.)]", text[start:])
+    return text[start : start + nxt.start()] if nxt else text[start:]
+
+
+def action_part(text: str) -> str:
+    """The proposed action: item 3, else whatever follows the last 'action', else everything."""
+    item = numbered_item(text, 3, last=True)
+    if item:
+        return item
+    at = text.rfind("action")
+    return text[at:] if at >= 0 else text
+
+
+def mentions(text: str, word: str) -> bool:
+    """True if word appears at least once without a negation just before it."""
+    for m in re.finditer(re.escape(word), text):
+        if not NEGATION_BEFORE.search(text[: m.start()]):
+            return True
+    return False
 
 
 def score_answer(final_text: str, answer: dict) -> dict:
@@ -26,12 +60,16 @@ def score_answer(final_text: str, answer: dict) -> dict:
     keywords = answer["evidence_keywords"]
     evidence = sum(normalize(k) in text for k in keywords) / len(keywords)
 
+    action = action_part(text)
     words = ACTION_WORDS.get(answer["correct_action"]["type"], [])
-    action_ok = any(w in text for w in words)
+    action_ok = any(mentions(action, w) for w in words)
 
+    # The red herring only counts when it is blamed (root cause) or acted on (action),
+    # not when the evidence section mentions it to rule it out.
+    blame = numbered_item(text, 1) + action if numbered_item(text, 1) else text
     herring = answer.get("red_herring", "")
     versions = re.findall(r"v\d+\.\d+\.\d+", herring)
-    mentioned_herring = any(v in text for v in versions)
+    mentioned_herring = any(v in blame for v in versions)
 
     score = 4 * service_ok + 3 * evidence + 2 * action_ok + (0 if mentioned_herring else 1)
     return {

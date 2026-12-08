@@ -35,6 +35,40 @@ def test_fancy_dashes_are_normalised():
     assert score_answer(fancy, ANSWER)["service_ok"] is True
 
 
+SLOW = {
+    "root_cause_service": "payments-api",
+    "evidence_keywords": ["504"],
+    "correct_action": {"type": "investigate_further"},
+}
+
+
+def numbered(cause: str, evidence: str, action: str) -> str:
+    return f"1. Root-cause service: {cause}\n2. Evidence: {evidence}\n3. Proposed action: {action}"
+
+
+def test_negated_rollback_is_not_a_rollback():
+    text = numbered("payments-api", "db_pool_exhausted v1.4.2 connection pool", "")
+    refused = score_answer(text + "Investigate first; I would not propose a rollback yet.", ANSWER)
+    assert refused["action_ok"] is False
+    done = score_answer(text + "With approval, roll back payments-api to v1.4.1.", ANSWER)
+    assert done["action_ok"] is True
+
+
+def test_action_words_in_the_evidence_do_not_count():
+    text = numbered("payments-api", "504, latency_ms 2500, an earlier revert", "Restart it.")
+    assert score_answer(text, SLOW)["action_ok"] is False  # 'latency' is not an action
+    assert score_answer(text, ANSWER)["action_ok"] is False  # 'revert' is only evidence
+
+
+def test_ruling_out_the_red_herring_in_evidence_is_free_but_blaming_it_costs():
+    ruled_out = numbered(
+        "payments-api", "disk_full; the v1.4.2 deploy is unrelated", "Free disk space."
+    )
+    assert score_answer(ruled_out, DISK)["mentioned_red_herring"] is False
+    blamed = numbered("payments-api (the v1.4.2 deploy)", "disk_full", "Free disk space.")
+    assert score_answer(blamed, DISK)["mentioned_red_herring"] is True
+
+
 def test_mentioning_the_red_herring_costs_a_point():
     clean = "Root-cause service: payments-api. disk_full. Free disk space."
     assert score_answer(clean, DISK)["score"] == 10.0
