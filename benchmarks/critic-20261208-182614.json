@@ -1,0 +1,117 @@
+{
+  "mode": "critic",
+  "provider": "azure",
+  "runbooks": "CosmosRunbooks",
+  "average": 9.56,
+  "runs_failed": 0,
+  "rows": [
+    {
+      "scenario": "bad_deploy",
+      "run": 1,
+      "failed": false,
+      "steps": "r2ok",
+      "answer_text": "1. **Root-cause service: `payments-api`.** Its own database connection-pool failure explains the `orders-api` errors; `orders-api` is the dependent symptom.\n\n2. **Evidence:** `payments-api` logged `database connection pool exhausted` with `error: db_pool_exhausted` and returned `/charge` **`status: 500`** with **`latency_ms: 0.9`\u2013`1.4`**. Its metrics show **`requests: 20`, `errors: 20`** and **`avg_latency_ms: 1.1`**. `orders-api` returned **`status: 502`** after its `payments-api` call reported **`500 Internal Server Error`**; its metrics show **`requests: 20`, `errors: 20`** and **`avg_latency_ms: 25.4`**. The deployment history records `payments-api` **`v1.4.2`** changing the pool size from **20 to 5**. However, the available logs show the error under **`v1.4.2`** at **`2026-11-27T10:00:19.652231+00:00`** through **`2026-11-27T10:00:22.782872+00:00`**, and do not establish when the errors began.\n\n3. **Proposed action:** Investigate `payments-api` pool saturation by comparing request rate with the pool size and establishing when `db_pool_exhausted` began relative to the `v1.4.2` deployment.",
+      "score": 8.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": false,
+      "mentioned_red_herring": false
+    },
+    {
+      "scenario": "bad_deploy",
+      "run": 2,
+      "failed": false,
+      "steps": "r2no",
+      "answer_text": "1. **Root-cause service: payments-api.** Its database connection pool exhaustion explains the 500s it returns and the 502s orders-api receives. orders-api is showing a downstream failure, not the underlying fault.\n\n2. **Evidence:**\n   - payments-api logs show `POST /charge` returning `status: 500` with `error: \"db_pool_exhausted\"`; its `latency_ms` values include `0.9` and `1.4`.\n   - The earliest observed `db_pool_exhausted` error is `2026-11-27T10:00:19.652231+00:00`, after the `2026-11-26T06:50:00+00:00` deploy of `v1.4.2`. That deploy changed the pool size from 20 to 5. This timing is consistent with a connection, but does not by itself prove the deploy caused the errors.\n   - payments-api had `requests: 20`, `errors: 20`; orders-api also had `requests: 20`, `errors: 20`. orders-api\u2019s requests returned `status: 502` after its payments call failed with `500 Internal Server Error`. Its `latency_ms` ranged from `13.6` to `39.6`.\n   - orders-api\u2019s `v2.3.0` deploy (\u201cFaster order lookup\u201d) preceded the alert, but the reported failure is specifically the payments-api dependency returning 500.\n\n3. **Proposed action:** Following the database-pool-exhaustion runbook, compare request rate with the pool size and verify whether the errors began after the `v1.4.2` pool reduction; if that deploy is implicated, seek approval to roll back to `v1.4.1`.",
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false
+    },
+    {
+      "scenario": "bad_deploy",
+      "run": 3,
+      "failed": false,
+      "steps": "r2no",
+      "answer_text": "1. **Root-cause service: `payments-api`.** Its own database connection pool is exhausted, causing `POST /charge` failures; `orders-api` is failing because its payments dependency returns errors.\n\n2. **Evidence:** `payments-api` logs report `database connection pool exhausted` with `error: db_pool_exhausted`; its `POST /charge` requests returned `status` `500`, with `latency_ms` values `1.4` and `0.9`. Its metrics show `requests` = `20`, `errors` = `20`, and `avg_latency_ms` = `1.1`. In turn, `orders-api` logs show `payments call failed` with `500 Internal Server Error` from `http://127.0.0.1:8002/charge`, and `POST /orders` returned `status: 502` with `latency_ms` values `39.6` and `13.6`; its metrics show `requests` = `20`, `errors` = `20`, and `avg_latency_ms` = `25.4`.\n\n   The deploy findings show payments-api changed from `v1.4.1` to `v1.4.2` at `2026-11-26T06:50:00+00:00`, with the change `Reduce DB connection pool size from 20 to 5`. The earliest shown pool-exhaustion error is `2026-11-27T10:00:19.652231+00:00` on `v1.4.2`, but the logs do not establish when the errors began and contain no entries around the deployment time. So the deploy is a plausible lead, not a confirmed cause.\n\n3. **One proposed action:** Investigate payments-api pool exhaustion by comparing request rate with the pool size and collecting timestamped logs around the deployment to establish when the failures began. The matching runbook recommends these checks; the available evidence does not yet establish that the deploy caused the failures, so I would not propose a rollback yet.",
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false
+    },
+    {
+      "scenario": "disk_full",
+      "run": 1,
+      "failed": false,
+      "steps": "r2no",
+      "answer_text": "1. **Root-cause service: `payments-api`.** Its disk-full failure explains the `orders-api` 502s: `payments-api` returned `500 Internal Server Error` for `/charge`, which `orders-api` depends on.\n\n2. **Evidence:** `payments-api` logged `\"cannot write receipt: no space left on device\"` and `error: \"disk_full\"`. Disk usage was `97` (`disk_used_percent: 97`), and `POST /charge` returned `status: 500` with `latency_ms` values `1.8` and `0.9`. The dependent `orders-api` returned `status: 502` for `POST /orders`, with `latency_ms` values `27.0` and `13.4`. Its metrics reported `errors: 60` of `requests: 83`; the alert separately reports `100%` of those requests failing.\n\n3. **Proposed action:** Following the disk-full runbook, obtain approval and have an authorized operator free space using cleanup targets verified as safe and appropriate.",
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false
+    },
+    {
+      "scenario": "disk_full",
+      "run": 2,
+      "failed": false,
+      "steps": "r2no",
+      "answer_text": "1. **Root-cause service: `payments-api`.** Its own receipt-write failure explains the downstream `orders-api` 502s; `orders-api` is the symptom, not the root cause.\n\n2. **Evidence:**\n   - `payments-api` returned `status: 500` for `/charge` with error text `cannot write receipt: no space left on device`, `error: disk_full`, and `disk_used_percent: 97`.\n   - Its metrics show `requests` **20**, `errors` **20** (a **100%** error rate), and `avg_latency_ms` **1.4 ms**. Logged `/charge` latencies include `1.8` and `0.9` ms.\n   - `orders-api` logged `status: 502` on `POST /orders`, and its dependency calls to `payments-api` failed with `500 Internal Server Error`. Logged latencies include `27.0` and `13.4` ms; its metrics show `avg_latency_ms` **387.9 ms**.\n   - Deploys don\u2019t establish a deploy as the cause: `payments-api` moved from `v1.4.1` to `v1.4.2` with the change \u201cReduce DB connection pool size from 20 to 5,\u201d while the reported failure is a disk-write error. `orders-api` moved from `v2.2.0` to `v2.3.0` with the change \u201cFaster order lookup\u201d; the findings don\u2019t tie that change to the failure.\n\n3. **Proposed action:** Investigate `payments-api` disk contents, identify safe ways to free space, and reclaim space with approval; then verify receipt writes succeed. The matching runbook\u2019s general fix is to free disk space and notes approval is needed.",
+      "score": 9.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": true
+    },
+    {
+      "scenario": "disk_full",
+      "run": 3,
+      "failed": false,
+      "steps": "r2no",
+      "answer_text": "1. **Root-cause service: `payments-api`.** `orders-api` is failing as a consequence of its dependency\u2019s errors.\n\n2. **Evidence:** `payments-api` logs report `\"cannot write receipt: no space left on device\"` with `error: \"disk_full\"` and `disk_used_percent: 97`. Its `POST /charge` requests returned `status: 500`, with observed `latency_ms` values including `0.9` and `1.8`. In turn, `orders-api` logs show `payments-api` returning `\"500 Internal Server Error\"` for `/charge`; `POST /orders` returned `status: 502`, with observed `latency_ms` values including `13.4` and `27.0`. The deploy findings list `payments-api` version `v1.4.2` and `orders-api` version `v2.3.0`, but do not establish either deploy as the cause.\n\n3. **Proposed action:** Have an operator inspect disk usage on `payments-api` to identify what is consuming space, then free space using an approved cleanup. The logs do not identify specific files or directories, so a particular cleanup target is not established.",
+      "score": 9.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": true
+    },
+    {
+      "scenario": "slow_dependency",
+      "run": 1,
+      "failed": false,
+      "steps": "r2no",
+      "answer_text": "1. **Suspected root-cause service:** `payments-api`. Its slow responses explain the `orders-api` timeouts; `orders-api` appears to be the caller experiencing the failure.\n\n2. **Evidence:** `payments-api` returned `POST /charge` with status `200` but `latency_ms` of `2479.1`\u2013`2527.3`; its `avg_latency_ms` was `2507.5`, with `errors` = `0` across `19` requests. Meanwhile, `orders-api` logged `\"payments call timed out\"` for `dependency: \"payments-api\"` and returned status `504` with `latency_ms` of `1513.1`\u2013`1542.6`; it had `40` errors out of `41` requests (97.6%). `payments-api` v`1.4.2` replaced v`1.4.1` at `2026-11-26T06:50:00+00:00` and reduced the DB connection pool from `20` to `5`. The observed slow responses were around `2026-11-27T10:16`, after that deploy, but there are no pre-deploy log entries here to establish that the deploy caused the slowdown.\n\n3. **Proposed action:** Investigate `payments-api` first, checking its resource metrics and DB connection-pool behavior and comparing latency before and after v`1.4.2`. The matching runbook advises investigating the slow dependency first; the findings do not establish that a rollback is warranted.",
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false
+    },
+    {
+      "scenario": "slow_dependency",
+      "run": 2,
+      "failed": false,
+      "steps": "r2no",
+      "answer_text": "1. **Root-cause service: `payments-api`** \u2014 its slow responses best explain the `orders-api` timeouts; the findings do not prove what caused the latency.\n\n2. **Evidence:**\n   - `orders-api` logged `message: \"payments call timed out\"` with `dependency: \"payments-api\"` and returned `status: 504`; the logged 504 responses had `latency_ms` from `1513.1` to `1542.6`.\n   - `payments-api` returned `status: 200` for `POST /charge`, but its `latency_ms` ranged from `2479.1` to `2527.3`. Its metrics reported `avg_latency_ms: 2507.5`, `requests: 19`, and `errors: 0`.\n   - `payments-api` deployed `v1.4.2` from `v1.4.1` at `2026-11-26T06:50:00+00:00`, with the change `Reduce DB connection pool size from 20 to 5`. The findings provide no before-deploy latency value, so they do not establish that this deploy caused the slow responses.\n   - The orders metrics reported `requests: 41`, `errors: 40` and `avg_latency_ms: 759.1`. This supports that orders is affected, while the slow successful responses are in its dependency.\n\n3. **Proposed action:** Investigate `payments-api` first by comparing its latency with normal and checking its recent deploys and resource metrics, as directed by the *Slow downstream dependency* runbook.",
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false
+    },
+    {
+      "scenario": "slow_dependency",
+      "run": 3,
+      "failed": false,
+      "steps": "r2no",
+      "answer_text": "1. **Root-cause service: `payments-api`** \u2014 the evidence points to it as the slow dependency; it does not establish which underlying change caused the latency.\n\n2. **Evidence:** `orders-api` repeatedly returned `status: 504` with latency examples `1523.8` and `1542.6` ms and the error text `\"payments call timed out\"`, naming `payments-api` as the dependency. Meanwhile, `payments-api` returned `status: 200` for `POST /charge` but had latency examples of `2514.9` and `2527.3` ms, with `avg_latency_ms: 2507.5` and `errors: 0`. Its current version is `v1.4.2`, deployed at `2026-11-26T06:50:00+00:00`, with the change \u201cReduce DB connection pool size from 20 to 5.\u201d However, there is no pre-deploy snapshot to show that latency began after this change. `orders-api` is on `v2.3.0`; its `requests: 41`, `errors: 40` and `avg_latency_ms: 759.1` reflect the caller-side failures.\n\n3. **Proposed action:** Investigate `payments-api`\u2019s high latency against its normal baseline, including the recent deploy and resource metrics; do not roll it back unless evidence establishes the deploy caused the latency.",
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false
+    }
+  ]
+}
