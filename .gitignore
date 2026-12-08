@@ -6,5 +6,7 @@ __pycache__/
 .venv/
 .env
 .vscode/
-.idea/_out.txt
+.idea/
+_out.txt
 logs/
+CLAUDE.md
