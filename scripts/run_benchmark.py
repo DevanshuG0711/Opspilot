@@ -4,11 +4,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from app.adapters.llm.factory import build_chat_model
+from app.adapters.runbooks.factory import build_runbook_search
 from app.adapters.telemetry.local import LocalTelemetry
 from app.agents.prompts import INVESTIGATOR_PROMPT
 from app.agents.tool_agent import build_agent
 from app.core.config import get_settings
 from app.evals.scoring import MAX_SCORE, score_answer
+from app.tools.runbook_tools import make_runbook_tools
 from app.tools.telemetry_tools import make_telemetry_tools
 
 SCENARIOS = Path("data/scenarios")
@@ -28,9 +30,11 @@ def dumb_baseline(folder: Path, alert: dict) -> tuple[str, int]:
 
 def make_agent_runner(settings):
     model = build_chat_model(settings)
+    runbooks = build_runbook_search(settings)  # built once, shared by every run
+    runbook_tools = make_runbook_tools(runbooks)
 
     def run(folder: Path, alert: dict) -> tuple[str, int]:
-        tools = make_telemetry_tools(LocalTelemetry(folder))
+        tools = make_telemetry_tools(LocalTelemetry(folder)) + runbook_tools
         agent = build_agent(model, tools, max_steps=MAX_STEPS)
         result = agent.invoke(
             {
@@ -43,7 +47,7 @@ def make_agent_runner(settings):
         )
         return str(result["messages"][-1].content), result["steps"]
 
-    return run
+    return run, type(runbooks).__name__
 
 
 def row_text(r: dict) -> str:
@@ -54,8 +58,13 @@ def row_text(r: dict) -> str:
 
 settings = get_settings()
 mode = sys.argv[1] if len(sys.argv) > 1 else "baseline"
-run = make_agent_runner(settings) if mode == "agent" else dumb_baseline
-runs = RUNS_PER_SCENARIO if mode == "agent" else 1
+if mode == "agent":
+    run, runbooks_used = make_agent_runner(settings)
+    runs = RUNS_PER_SCENARIO
+else:
+    run, runbooks_used = dumb_baseline, None
+    runs = 1
+print("runbooks:", runbooks_used)
 
 rows = []
 for folder in sorted(p for p in SCENARIOS.iterdir() if p.is_dir()):
@@ -91,26 +100,9 @@ path = out / f"{mode}-{stamp}.json"
 report = {
     "mode": mode,
     "provider": settings.llm_provider,
+    "runbooks": runbooks_used,
     "average": round(average, 2),
     "runs_failed": failed,
-    "rows": rows,
-}
-path.write_text(json.dumps(report, indent=2), encoding="utf-8")
-print("saved:", path)
-print("scenario            run steps score  service evidence action herring")
-for r in rows:
-    print(row_text(r))
-average = sum(r["score"] for r in rows) / len(rows)
-print(f"\nmode={mode} average score: {average:.1f} / {MAX_SCORE:.0f}")
-
-out = Path("benchmarks")
-out.mkdir(exist_ok=True)
-stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
-path = out / f"{mode}-{stamp}.json"
-report = {
-    "mode": mode,
-    "provider": settings.llm_provider,
-    "average": round(average, 2),
     "rows": rows,
 }
 path.write_text(json.dumps(report, indent=2), encoding="utf-8")
