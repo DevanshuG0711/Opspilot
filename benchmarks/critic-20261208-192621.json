@@ -1,0 +1,81 @@
+{
+  "mode": "critic",
+  "provider": "azure",
+  "runbooks": "CosmosRunbooks",
+  "average": 8.83,
+  "runs_failed": 0,
+  "rows": [
+    {
+      "scenario": "memory_leak",
+      "run": 1,
+      "failed": false,
+      "steps": "r2no",
+      "answer_text": "1. **Root-cause service: `payments-api`.** `orders-api` appears to be failing because its dependency is failing, rather than from an independent fault.\n\n2. **Evidence:** `payments-api` logged five `/charge` responses with `status` `503` and `latency_ms` from `2.3` to `2.8`. Its logs also report `error` `out_of_memory`, worker restarts, and `memory_used_percent` values of `96`, `99`, and `99`; warnings show memory rising from `94` to `99`. In contrast, `orders-api` logged the exact error `Server error '503 Service Unavailable' for url 'http://127.0.0.1:8002/charge'` before returning `status` `502` for 7 of 20 `POST /orders` requests. The follow-up found no connection-pool exhaustion errors.\n\n3. **Proposed action:** Investigate `payments-api` memory exhaustion and what is driving memory use before making a change. The runbook search found a connection-pool-exhaustion runbook, but its stated symptoms do not match the findings; there is no basis here to recommend a pool-size rollback.",
+      "score": 8.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": false,
+      "mentioned_red_herring": false
+    },
+    {
+      "scenario": "memory_leak",
+      "run": 2,
+      "failed": false,
+      "steps": "r2ok",
+      "answer_text": "1. **Root-cause service: `payments-api`.** `orders-api` appears to be failing because its payment dependency is unavailable.\n\n2. **Evidence:** `payments-api` returned `status: 503` from `/charge` with `latency_ms` values `2.5`, `2.6`, `2.8`, `2.3`, and `2.7`. Its logs report `memory_used_percent` rising from `94` to `99`, `worker ran out of memory and was restarted`, and `error: \"out_of_memory\"`. Meanwhile, `orders-api` returned `status: 502` for `/orders` (example `latency_ms: 45.2`); both services had `requests=21`, `errors=7` (33.3%). The latest listed payments deploy was `v1.4.2`, replacing `v1.4.1` at `2026-11-26T06:50:00+00:00`, with the change \u201cReduce DB connection pool size from 20 to 5.\u201d The findings do not show that this change caused the OOMs.\n\n3. **Proposed action:** Investigate `payments-api` memory growth and worker restarts around the `/charge` 503s before choosing a remediation.",
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false
+    },
+    {
+      "scenario": "memory_leak",
+      "run": 3,
+      "failed": false,
+      "steps": "r2ok",
+      "answer_text": "1. **Root-cause service: `payments-api`.** Its failures explain the `orders-api` 502s: `orders-api` logged `payments-api` returning `503 Service Unavailable` from `http://127.0.0.1:8002/charge`.\n\n2. **Evidence:** `payments-api` repeatedly returned `POST /charge` with `status: 503` and `latency_ms` from `2.3` to `2.8`. Its memory usage reached `memory_used_percent: 99`, with logged `error: out_of_memory` and `worker ran out of memory and was restarted` at `memory_used_percent` values `96` and `99`. Meanwhile, `orders-api` returned `status: 502` on `POST /orders` (for example, `latency_ms: 45.2`), and both services had `errors=7` out of `requests=21`. `payments-api` changed from `v1.4.1` to `v1.4.2` at `2026-11-26T06:50:00+00:00`, with the change `Reduce DB connection pool size from 20 to 5`; the findings do not establish that this change caused the memory exhaustion.\n\n3. **Proposed action:** Investigate `payments-api` memory exhaustion, correlating memory usage and worker restarts with the `v1.4.2` deployment before deciding on a change.",
+      "score": 9.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": true
+    },
+    {
+      "scenario": "orders_bad_config",
+      "run": 1,
+      "failed": false,
+      "steps": "r2no",
+      "answer_text": "1. **Root-cause service:** `orders-api`.\n\n2. **Evidence:** `orders-api` repeatedly returned `status: 500` for `POST /orders`, with the error `\"order cache misconfigured: ORDER_CACHE_URL is not set\"` and `error: \"config_missing\"`. The metrics show `requests` = `21` and `errors` = `20` (`20/21 (95.2%)`), with `avg_latency_ms` = `47.8 ms`. This aligns with the deploy of `v2.3.0` at `2026-11-24T14:05:00+00:00`, whose change was \u201cFaster order lookup: read orders through new order cache (needs ORDER_CACHE_URL).\u201d The dependency does not appear to be the cause: `payments-api` had `errors` = `0`, `avg_latency_ms` = `1.3 ms`, and its observed `POST /charge` requests returned `status: 200`.\n\n3. **Proposed action:** Roll back `orders-api` from `v2.3.0` to `v2.2.0` to remove the new cache requirement.",
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false
+    },
+    {
+      "scenario": "orders_bad_config",
+      "run": 2,
+      "failed": false,
+      "steps": "r2ok",
+      "answer_text": "1. **Root-cause service: `orders-api`.**\n\n2. **Evidence:** `POST /orders` repeatedly returned `status: 500`, with `latency_ms` values of `52.0`, `40.9`, and `38.4`. The repeated error was `order cache misconfigured: ORDER_CACHE_URL is not set` (`error: config_missing`). Metrics show `requests=21`, `errors=20` (**20/21 (95.2%)**) and `avg_latency_ms=47.8`. Version `v2.3.0`, deployed `2026-11-24T14:05:00+00:00`, introduced a new order cache and explicitly \u201cneeds ORDER_CACHE_URL.\u201d\n\n3. **Proposed action:** Set `ORDER_CACHE_URL` to the correct cache endpoint for `orders-api`, then redeploy or restart the service.",
+      "score": 8.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": false,
+      "mentioned_red_herring": false
+    },
+    {
+      "scenario": "orders_bad_config",
+      "run": 3,
+      "failed": false,
+      "steps": "r2ok",
+      "answer_text": "1. **Root-cause service:** `orders-api`. Its own missing cache configuration explains the failures; `payments-api` appears healthy and is not implicated.\n\n2. **Evidence:** `POST /orders` repeatedly returned `status: 500`, with `latency_ms` values `52.0`, `40.9`, and `63.3`. The repeated error was `order cache misconfigured: ORDER_CACHE_URL is not set` with `error: config_missing`. Metrics show `errors: 20` of `requests: 21` (**20/21 (95.2%)**). The `v2.3.0` deploy on `2026-11-24T14:05:00+00:00` introduced a new order cache and specified that it \u201cneeds ORDER_CACHE_URL.\u201d By contrast, `payments-api` had `errors: 0` of `requests: 21`; its `POST /charge` returned `status: 200` with `latency_ms` from `0.6` to `1.8`.\n\n3. **Proposed action:** Set `ORDER_CACHE_URL` to the correct cache endpoint in the `orders-api` configuration.",
+      "score": 8.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": false,
+      "mentioned_red_herring": false
+    }
+  ]
+}

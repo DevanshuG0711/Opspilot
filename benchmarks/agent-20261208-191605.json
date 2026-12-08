@@ -1,0 +1,81 @@
+{
+  "mode": "agent",
+  "provider": "azure",
+  "runbooks": "CosmosRunbooks",
+  "average": 6.67,
+  "runs_failed": 0,
+  "rows": [
+    {
+      "scenario": "memory_leak",
+      "run": 1,
+      "failed": false,
+      "steps": 4,
+      "answer_text": "1. **Root-cause service:** `payments-api` is the upstream service causing the orders failures. The evidence points to memory exhaustion; it does not establish what caused the memory growth.\n2. **Evidence:** `orders-api` logged payment calls failing with `503`, followed by `POST /orders` responses of `502`; its metrics show 7 errors out of 21 requests. `payments-api` metrics show memory at 99%, and its logs repeatedly report high memory and worker out-of-memory restarts alongside `/charge` 503s. Its latest deploy reduced the DB connection pool from 20 to 5, but there are no pool-exhaustion errors in the logs, so that change is not confirmed as the cause.\n3. **Proposed action:** Seek approval to roll back `payments-api` from `v1.4.2` to `v1.4.1`. The database-pool runbook prescribes rollback when a recent deploy reduced the pool; this is a cautious mitigation based on that change, not a confirmed fix for the observed memory exhaustion.",
+      "score": 5.0,
+      "service_ok": true,
+      "evidence": 0.33,
+      "action_ok": false,
+      "mentioned_red_herring": true
+    },
+    {
+      "scenario": "memory_leak",
+      "run": 2,
+      "failed": false,
+      "steps": 4,
+      "answer_text": "1. **Root-cause service:** `payments-api` is the failing dependency behind the `orders-api` 502s. The specific cause of its memory exhaustion is not established by the available evidence.\n2. **Evidence:** `orders-api` logged seven failed payment calls returning 503, corresponding to 7 errors out of 21 requests. `payments-api` also had 7 errors out of 21 requests, memory at 99%, and repeated \u201cworker ran out of memory and was restarted\u201d messages. Its recent deploy reduced the DB connection pool, but there are no connection-pool-exhaustion errors in the logs. The runbook search returned no matching memory/OOM remediation.\n3. **One proposed action:** Investigate `payments-api`\u2019s memory growth to identify the cause before applying a remediation.",
+      "score": 6.0,
+      "service_ok": true,
+      "evidence": 0.33,
+      "action_ok": false,
+      "mentioned_red_herring": false
+    },
+    {
+      "scenario": "memory_leak",
+      "run": 3,
+      "failed": false,
+      "steps": 4,
+      "answer_text": "1. **Root-cause service:** `payments-api` is the failing dependency behind the `orders-api` 502s. The specific cause of its memory exhaustion is not yet confirmed.\n2. **Evidence:** `orders-api` logged 7 failed POSTs with `payments-api` returning 503; its metrics show 7 errors out of 21 requests. `payments-api` logs show memory climbing from 94% to 99%, repeated worker OOM restarts, and 503s on `/charge`; its metrics also show 7 errors out of 21 requests. The runbook search found no matching memory/OOM remediation. Although the latest payments deploy reduced the DB pool, the available evidence does not establish that change as the cause.\n3. **One proposed action:** Investigate memory growth in `payments-api` (for example, collect a worker memory profile) before choosing a remediation; I can\u2019t recommend a runbook-backed fix based on the available runbooks.",
+      "score": 6.0,
+      "service_ok": true,
+      "evidence": 0.33,
+      "action_ok": false,
+      "mentioned_red_herring": false
+    },
+    {
+      "scenario": "orders_bad_config",
+      "run": 1,
+      "failed": false,
+      "steps": 4,
+      "answer_text": "1. **Root-cause service:** `orders-api`.\n2. **Evidence:** Its logs repeatedly report `ORDER_CACHE_URL is not set` with `config_missing`, alongside `POST /orders` returning 500. Metrics show 20 errors out of 21 requests. The `v2.3.0` deploy introduced a new order cache requiring `ORDER_CACHE_URL`. `payments-api` shows 0 errors and successful requests.\n3. **Proposed action:** Configure the required `ORDER_CACHE_URL` for `orders-api` and verify POST requests recover. I searched the runbooks, but found no matching fix for this missing configuration, so this is based on the log and deploy evidence.",
+      "score": 8.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": false,
+      "mentioned_red_herring": false
+    },
+    {
+      "scenario": "orders_bad_config",
+      "run": 2,
+      "failed": false,
+      "steps": 3,
+      "answer_text": "1. **Root-cause service:** `orders-api`.\n2. **Evidence:** Logs repeatedly report `order cache misconfigured: ORDER_CACHE_URL is not set`, alongside 500 responses for `POST /orders`. Metrics show 20 errors out of 21 requests. The deployed `v2.3.0` adds a cache and its deploy summary says it needs `ORDER_CACHE_URL`. The runbook search returned no matching fix.\n3. **Proposed action:** Configure `ORDER_CACHE_URL` for `orders-api` with the correct approved cache URL, then roll out the configuration.",
+      "score": 7.0,
+      "service_ok": true,
+      "evidence": 0.67,
+      "action_ok": false,
+      "mentioned_red_herring": false
+    },
+    {
+      "scenario": "orders_bad_config",
+      "run": 3,
+      "failed": false,
+      "steps": 4,
+      "answer_text": "1. **Root-cause service:** `orders-api` \u2014 its required order-cache configuration is missing.\n2. **Evidence:** Logs repeatedly report `ORDER_CACHE_URL is not set` with `config_missing`; POST `/orders` requests return 500. Metrics show 20 errors out of 21 requests. The latest deploy, `v2.3.0`, introduced reads through a new order cache that requires `ORDER_CACHE_URL`. I searched the runbooks, but found no matching fix.\n3. **One proposed action:** Restore the intended `ORDER_CACHE_URL` configuration for `orders-api` from the approved configuration source, then verify POST `/orders` succeeds.",
+      "score": 8.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": false,
+      "mentioned_red_herring": false
+    }
+  ]
+}

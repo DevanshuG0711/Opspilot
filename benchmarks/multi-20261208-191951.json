@@ -1,0 +1,81 @@
+{
+  "mode": "multi",
+  "provider": "azure",
+  "runbooks": "CosmosRunbooks",
+  "average": 7.5,
+  "runs_failed": 0,
+  "rows": [
+    {
+      "scenario": "memory_leak",
+      "run": 1,
+      "failed": false,
+      "steps": "-",
+      "answer_text": "1. **Root-cause service: `payments-api`.** `orders-api` is failing because its payment dependency is returning errors; it is a downstream symptom.\n\n2. **Evidence:** `payments-api` logs show `POST /charge` returning `status: 503` with `latency_ms` values `2.5`, `2.8`, and `2.7`. Its worker \u201cran out of memory and was restarted,\u201d with `error: out_of_memory` and `memory_used_percent` values `96`, `99`, and `99`; metrics also report `memory_used_percent: 99`. In contrast, some payment requests returned `status: 200` with `latency_ms` from `1.3` to `2.9`. `orders-api` logs show `status: 502` and `payments call failed` reporting `503 Service Unavailable` from `http://127.0.0.1:8002/charge`; its `latency_ms` values include `45.2`, `46.9`, and `51.1`. Both services had `7` errors out of `21` requests (`33.3%`), consistent with the dependency failures. A recent payments deployment changed the DB connection pool from `20` to `5` in `v1.4.2` (from `v1.4.1`), though the findings do not directly establish that change caused the memory errors.\n\n3. **Proposed action:** With approval, roll back `payments-api` from `v1.4.2` to `v1.4.1`. The runbook prescribes rollback when a recent deploy reduced the pool size; its specific pool-exhaustion symptoms were not reported here.",
+      "score": 7.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": false,
+      "mentioned_red_herring": true
+    },
+    {
+      "scenario": "memory_leak",
+      "run": 2,
+      "failed": false,
+      "steps": "-",
+      "answer_text": "1. **Root-cause service: `payments-api`.** Its own failures explain the `orders-api` 502s; `orders-api` is a downstream symptom.\n\n2. **Evidence:** `payments-api` logged `503` responses from `/charge` at `latency_ms` `2.3`\u2013`2.8`, alongside `\"high memory usage\"` at `memory_used_percent` `94`\u2013`99` and `\"worker ran out of memory and was restarted\"` with `error: \"out_of_memory\"` at `96`, `99`, and `99`. Its error rate was `33.3%` (`requests=21`, `errors=7`). `orders-api` logged dependency errors of `503 Service Unavailable` from `http://127.0.0.1:8002/charge` coinciding with its `502`s; its error rate was also `33.3%` (`requests=21`, `errors=7`). The latest payments deploy was `v1.4.2` from `v1.4.1`, changing the DB connection pool from `20` to `5`; however, the findings do not report `db_pool_exhausted`, and the searched runbooks had no matching OOM fix.\n\n3. **Proposed action:** Investigate and address the `payments-api` worker OOM, starting by checking whether it correlates with the `v1.4.2` configuration change; do not restart `orders-api` as a fix for this dependency failure.",
+      "score": 7.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": false,
+      "mentioned_red_herring": true
+    },
+    {
+      "scenario": "memory_leak",
+      "run": 3,
+      "failed": false,
+      "steps": "-",
+      "answer_text": "1. **Root-cause service: `payments-api`.** `orders-api` is failing downstream of it, so its 502s are symptoms rather than the originating fault.\n\n2. **Evidence:** `payments-api` logged `memory_used_percent` from `94` to `99` and `worker ran out of memory and was restarted` with error `out_of_memory`. Its `POST /charge` requests returned `503` at `latency_ms` `2.3` to `2.8`; the metrics show `errors: 7` of `requests: 21` and `memory_used_percent: 99`. `orders-api` logged `payments call failed` with `503 Service Unavailable` from `payments-api`, while its own `POST /orders` returned `502` at `latency_ms` `37.1` to `51.1`. The recent `payments-api` deploy was `v1.4.2`, from `v1.4.1`, with summary `Reduce DB connection pool size from 20 to 5`.\n\n3. **Proposed action:** With approval, roll back `payments-api` from `v1.4.2` to `v1.4.1`. The runbook for a recent pool-size reduction lists rollback as the fix; the findings do not, however, establish that this deploy caused the memory issue.",
+      "score": 7.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": false,
+      "mentioned_red_herring": true
+    },
+    {
+      "scenario": "orders_bad_config",
+      "run": 1,
+      "failed": false,
+      "steps": "-",
+      "answer_text": "1. **Root-cause service:** `orders-api`. The evidence points to its own missing configuration, not a failing dependency.\n\n2. **Evidence:** `POST /orders` returned `status: 500` with sampled `latency_ms` values `52.0`, `40.9`, and `38.4`; the repeated error was `order cache misconfigured: ORDER_CACHE_URL is not set` (`error: config_missing`). `orders-api` had `requests: 21`, `errors: 20` and `avg_latency_ms: 47.8`. Deploy `v2.3.0` replaced `v2.2.0` at `2026-11-24T14:05:00+00:00`; its summary says the new order cache \u201cneeds ORDER_CACHE_URL.\u201d By contrast, `payments-api` had `requests: 21`, `errors: 0`, `avg_latency_ms: 1.3`, and `disk_used_percent: 41%`; its sampled `POST /charge` requests returned `status: 200` with `latency_ms` from `0.6` to `1.8`.\n\n3. **Proposed action:** Set the required `ORDER_CACHE_URL` in the `orders-api` configuration and redeploy. I searched the runbooks, but found no matching fix for this missing-configuration error.",
+      "score": 8.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": false,
+      "mentioned_red_herring": false
+    },
+    {
+      "scenario": "orders_bad_config",
+      "run": 2,
+      "failed": false,
+      "steps": "-",
+      "answer_text": "1. **Root-cause service:** `orders-api`. Its own configuration is missing the cache URL required by the deployed version; the findings do not indicate a payments dependency failure.\n\n2. **Evidence:** `POST /orders` repeatedly returned `status: 500`, with `latency_ms` values `52.0`, `40.9`, and `63.3`. The repeated error was `\"order cache misconfigured: ORDER_CACHE_URL is not set\"` with `error: \"config_missing\"`. Metrics show `errors: 20` of `requests: 21` (**20/21 (95.2%)**). Version `v2.3.0`, deployed `2026-11-24T14:05:00+00:00`, introduced a new order cache and explicitly says it \u201cneeds ORDER_CACHE_URL.\u201d Payments showed `status: 200` for `POST /charge`, `errors: 0`, and `avg_latency_ms: 1.3`.\n\n3. **Proposed action:** Set `ORDER_CACHE_URL` to the correct cache endpoint in the `orders-api` deployment configuration. I searched the runbooks, but none returned a matching fix for this missing-configuration error.",
+      "score": 8.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": false,
+      "mentioned_red_herring": false
+    },
+    {
+      "scenario": "orders_bad_config",
+      "run": 3,
+      "failed": false,
+      "steps": "-",
+      "answer_text": "1. **Root-cause service: `orders-api`.** Its own cache configuration is missing; the evidence does not point to a payments-api failure.\n\n2. **Evidence:**\n   - `orders-api` repeatedly returned `status: 500` for `POST /orders`, with observed `latency_ms` values of `52.0`, `40.9`, and `63.3`.\n   - Its logs report `\"order cache misconfigured: ORDER_CACHE_URL is not set\"` with `error: \"config_missing\"`.\n   - `orders-api` is on `v2.3.0`, deployed from `v2.2.0`; the change introduced a new order cache and explicitly says it \u201cneeds ORDER_CACHE_URL.\u201d\n   - Metrics show `requests` = 21, `errors` = 20, and an error rate of **95.2%**\u2014so they do not support the alert\u2019s claim of failures on every request.\n   - `payments-api` shows `errors` = 0, error rate **0%**, and `POST /charge` `status: 200`; its findings do not indicate it is the cause.\n\n3. **Proposed action:** Configure `ORDER_CACHE_URL` for `orders-api` with the valid order-cache endpoint, then roll out the corrected configuration. I searched the runbooks but found no matching fix for this missing-variable error.",
+      "score": 8.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": false,
+      "mentioned_red_herring": false
+    }
+  ]
+}
