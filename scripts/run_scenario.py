@@ -3,6 +3,7 @@
 Usage:
     python scripts/run_scenario.py <scenario>            -> single agent
     python scripts/run_scenario.py <scenario> --multi    -> supervisor + 3 parallel specialists
+    python scripts/run_scenario.py <scenario> --critic   -> multi + critic review loop
     add --no-db to skip Postgres checkpointing (e.g. on the office network)
 """
 
@@ -13,6 +14,7 @@ from pathlib import Path
 from app.adapters.llm.factory import build_chat_model
 from app.adapters.runbooks.factory import build_runbook_search
 from app.adapters.telemetry.local import KNOWN_SERVICES, LocalTelemetry
+from app.agents.critic import make_critic
 from app.agents.prompts import INVESTIGATOR_PROMPT
 from app.agents.specialists import make_specialist_runner
 from app.agents.supervisor import build_supervisor
@@ -24,7 +26,9 @@ from app.tools.runbook_tools import make_runbook_tools
 from app.tools.telemetry_tools import make_telemetry_tools
 
 args = [a for a in sys.argv[1:] if not a.startswith("--")]
-multi = "--multi" in sys.argv
+critic = "--critic" in sys.argv
+multi = "--multi" in sys.argv or critic  # the critic only exists in the multi-agent graph
+mode = "critic" if critic else "multi" if multi else "single"
 name = args[0] if args else "bad_deploy"
 folder = Path("data/scenarios") / name
 alert = (folder / "alert.json").read_text(encoding="utf-8")
@@ -32,12 +36,12 @@ alert = (folder / "alert.json").read_text(encoding="utf-8")
 settings = get_settings()
 model = build_chat_model(settings)
 runbooks = build_runbook_search(settings)
-print("runbooks:", type(runbooks).__name__, "| mode:", "multi" if multi else "single")
+print("runbooks:", type(runbooks).__name__, "| mode:", mode)
 telemetry_tools = make_telemetry_tools(LocalTelemetry(folder))
 runbook_tools = make_runbook_tools(runbooks)
 
 # One thread per investigation: every saved step is stored under this id.
-thread_id = f"{name}-{'multi-' if multi else ''}{datetime.now(UTC):%Y%m%d-%H%M%S}"
+thread_id = f"{name}-{mode}-{datetime.now(UTC):%Y%m%d-%H%M%S}"
 config = {"configurable": {"thread_id": thread_id}}
 use_db = settings.database_url and "--no-db" not in sys.argv  # office network blocks 5432
 db_url = settings.database_url.get_secret_value() if use_db else None
@@ -48,6 +52,7 @@ with open_checkpointer(db_url) as checkpointer:
         graph = build_supervisor(
             make_specialist_runner(model, telemetry_tools, sorted(KNOWN_SERVICES)),
             make_synthesizer(model, runbook_tools),
+            critique=make_critic(model) if critic else None,
             checkpointer=checkpointer,
         )
         result = graph.invoke({"alert": alert, "findings": []}, config=config)
@@ -67,7 +72,13 @@ with open_checkpointer(db_url) as checkpointer:
 
 if multi:
     for f in result["findings"]:
-        print(f"\n== {f['specialist']} ==\n{f['summary']}")
+        asked = f" (follow-up: {f['question']})" if f.get("question") else ""
+        print(f"\n== {f['specialist']}{asked} ==\n{f['summary']}")
+    if "verdict" in result:
+        v = result["verdict"]
+        print(f"\nCRITIC rounds={result['rounds']} approved={v['approved']}")
+        if v["feedback"]:
+            print("last feedback:", v["feedback"])
     print("\nFINAL", result["answer"])
     print("checkpoints saved:", saved)
 else:

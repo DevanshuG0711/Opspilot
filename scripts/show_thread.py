@@ -41,7 +41,11 @@ with open_checkpointer(settings.database_url.get_secret_value()) as saver:
         if "findings" in values or "answer" in values:  # multi-agent thread
             names = [f["specialist"] for f in values.get("findings", [])]
             done = "yes" if values.get("answer") else "no"
-            print(f"step {step:>2}  {source:6} findings={names}  answer={done}")
+            verdict = values.get("verdict")
+            review = (
+                f"  critic r{values['rounds']} approved={verdict['approved']}" if verdict else ""
+            )
+            print(f"step {step:>2}  {source:6} findings={names}  answer={done}{review}")
         else:  # single-agent thread
             messages = values.get("messages", [])
             last = type(messages[-1]).__name__ if messages else "-"

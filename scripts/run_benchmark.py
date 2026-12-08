@@ -7,6 +7,7 @@ from pathlib import Path
 from app.adapters.llm.factory import build_chat_model
 from app.adapters.runbooks.factory import build_runbook_search
 from app.adapters.telemetry.local import KNOWN_SERVICES, LocalTelemetry
+from app.agents.critic import make_critic
 from app.agents.prompts import INVESTIGATOR_PROMPT
 from app.agents.specialists import make_specialist_runner
 from app.agents.supervisor import build_supervisor
@@ -55,18 +56,23 @@ def make_agent_runner(settings):
     return run, type(runbooks).__name__
 
 
-def make_multi_runner(settings):
-    """Supervisor + 3 parallel specialists + synthesizer (Week 2 Step 3)."""
+def make_multi_runner(settings, with_critic: bool = False):
+    """Supervisor + 3 parallel specialists + synthesizer (Step 3), optionally + critic (Step 4)."""
     model = build_chat_model(settings)
     runbooks = build_runbook_search(settings)
     synthesize = make_synthesizer(model, make_runbook_tools(runbooks))
+    critique = make_critic(model) if with_critic else None
 
     def run(folder: Path, alert: dict) -> tuple[str, str]:
         tools = make_telemetry_tools(LocalTelemetry(folder))
         specialists = make_specialist_runner(model, tools, sorted(KNOWN_SERVICES))
-        graph = build_supervisor(specialists, synthesize)
+        graph = build_supervisor(specialists, synthesize, critique)
         result = graph.invoke({"alert": json.dumps(alert), "findings": []})
-        return result["answer"], "-"  # steps are spread over 4 agents; not comparable
+        if "verdict" not in result:
+            return result["answer"], "-"  # steps are spread over 4 agents; not comparable
+        # steps column shows critic rounds + whether the last draft was approved, e.g. r2ok
+        approved = "ok" if result["verdict"]["approved"] else "no"
+        return result["answer"], f"r{result['rounds']}{approved}"
 
     return run, type(runbooks).__name__
 
@@ -82,8 +88,8 @@ mode = sys.argv[1] if len(sys.argv) > 1 else "baseline"
 if mode == "agent":
     run, runbooks_used = make_agent_runner(settings)
     runs = RUNS_PER_SCENARIO
-elif mode == "multi":
-    run, runbooks_used = make_multi_runner(settings)
+elif mode in ("multi", "critic"):
+    run, runbooks_used = make_multi_runner(settings, with_critic=mode == "critic")
     runs = RUNS_PER_SCENARIO
 else:
     run, runbooks_used = dumb_baseline, None
