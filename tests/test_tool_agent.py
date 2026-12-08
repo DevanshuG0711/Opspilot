@@ -1,5 +1,6 @@
 from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.tools import tool
+from langgraph.checkpoint.memory import InMemorySaver
 
 from app.agents.tool_agent import build_agent
 from app.tools.toy_tools import get_current_version, get_service_owner
@@ -71,6 +72,26 @@ def test_unknown_tool_is_reported_not_run():
     )
     result = run(model)
     assert "unknown tool" in tool_outputs(result)[0]
+
+
+def test_checkpointer_saves_state_per_thread():
+    model = ScriptedModel(
+        [
+            tool_request("get_service_owner", {"service": "orders-api"}),
+            AIMessage(content="checkout-team owns it"),
+        ]
+    )
+    agent = build_agent(model, [get_service_owner], checkpointer=InMemorySaver())
+    config = {"configurable": {"thread_id": "incident-1"}}
+    agent.invoke({"messages": [("human", "question")], "steps": 0}, config=config)
+
+    saved = agent.get_state(config)  # read back from the saver, not from the return value
+    assert saved.values["steps"] == 2
+    assert saved.values["messages"][-1].content == "checkout-team owns it"
+    assert len(list(agent.get_state_history(config))) > 1  # one checkpoint per step
+
+    other = agent.get_state({"configurable": {"thread_id": "incident-2"}})
+    assert other.values == {}  # threads are isolated
 
 
 def test_a_crashing_tool_does_not_crash_the_agent():

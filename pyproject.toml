@@ -16,6 +16,8 @@ dependencies = [
     "uvicorn",
     "httpx",
     "azure-cosmos",
+    "langgraph-checkpoint-postgres",
+    "psycopg[binary,pool]",
 ]
 
 [project.optional-dependencies]

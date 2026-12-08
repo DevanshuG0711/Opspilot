@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     cosmos_key: SecretStr | None = None
     cosmos_database: str = "opspilot"
     azure_openai_embedding_deployment: str | None = None
+    database_url: SecretStr | None = None  # holds the DB password, so keep it secret
 
 
 def get_settings() -> Settings:

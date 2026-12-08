@@ -10,7 +10,8 @@ class AgentState(TypedDict):
     steps: int
 
 
-def build_agent(model, tools, max_steps: int = 6):
+def build_agent(model, tools, max_steps: int = 6, checkpointer=None):
+    """checkpointer: optional LangGraph saver; when given, state is saved after every step."""
     tools_by_name = {t.name: t for t in tools}
     model_with_tools = model.bind_tools(tools)
 
@@ -46,4 +47,4 @@ def build_agent(model, tools, max_steps: int = 6):
     graph.add_edge(START, "call_model")
     graph.add_conditional_edges("call_model", should_continue)
     graph.add_edge("run_tools", "call_model")
-    return graph.compile()
+    return graph.compile(checkpointer=checkpointer)
