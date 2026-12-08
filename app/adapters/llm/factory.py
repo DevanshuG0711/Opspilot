@@ -11,6 +11,7 @@ def build_chat_model(settings: Settings) -> BaseChatModel:
             model=settings.groq_model,
             api_key=settings.groq_api_key,
             temperature=0,
+            max_retries=settings.llm_max_retries,
         )
 
     if settings.llm_provider == "azure":
@@ -24,6 +25,7 @@ def build_chat_model(settings: Settings) -> BaseChatModel:
             model=settings.azure_openai_deployment,
             base_url=settings.azure_openai_base_url,
             api_key=settings.azure_openai_api_key,
+            max_retries=settings.llm_max_retries,  # waits and retries on 429 (honours Retry-After)
         )
 
     raise ValueError(f"Unknown LLM provider: {settings.llm_provider}")

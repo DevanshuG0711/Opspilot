@@ -7,6 +7,7 @@ class Settings(BaseSettings):
 
     app_env: str = "dev"
     llm_provider: str = "groq"
+    llm_max_retries: int = 6  # retries 429 rate limits / 5xx with growing waits
     groq_api_key: SecretStr | None = None
     groq_model: str = "openai/gpt-oss-120b"
     azure_openai_base_url: str | None = None

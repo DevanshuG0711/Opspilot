@@ -26,3 +26,4 @@ def test_azure_builds_a_model_without_network():
     )
     model = build_chat_model(settings)
     assert model.model_name == "luna"
+    assert model.max_retries == settings.llm_max_retries  # rate limits are retried, not fatal
