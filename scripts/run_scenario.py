@@ -35,5 +35,5 @@ for m in result["messages"][2:]:
     elif type(m).__name__ == "ToolMessage":
         print("GOT  ", m.content[:150], "...")
     else:
-        print("FINAL", m.content)
+        print("FINAL", m.text)  # .text drops Luna's encrypted reasoning blocks
 print("steps:", result["steps"])

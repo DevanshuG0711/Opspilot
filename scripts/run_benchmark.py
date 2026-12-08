@@ -45,7 +45,7 @@ def make_agent_runner(settings):
                 "steps": 0,
             }
         )
-        return str(result["messages"][-1].content), result["steps"]
+        return str(result["messages"][-1].text), result["steps"]
 
     return run, type(runbooks).__name__
 
