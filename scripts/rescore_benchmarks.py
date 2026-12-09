@@ -21,7 +21,9 @@ for path in sorted(Path("benchmarks").glob("*.json")):
         continue
     per_scenario = defaultdict(list)
     for r in rows:
-        per_scenario[r["scenario"]].append(score_answer(r["answer_text"], answers[r["scenario"]]))
+        per_scenario[r["scenario"]].append(
+            score_answer(r["answer_text"], answers[r["scenario"]], r.get("report"))
+        )
     new = [s["score"] for scores in per_scenario.values() for s in scores]
     old = sum(r["score"] for r in rows) / len(rows)
     detail = "  ".join(

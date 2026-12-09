@@ -9,6 +9,7 @@ from app.adapters.runbooks.factory import build_runbook_search
 from app.adapters.telemetry.local import KNOWN_SERVICES, LocalTelemetry
 from app.agents.critic import make_critic
 from app.agents.prompts import INVESTIGATOR_PROMPT
+from app.agents.reporter import make_reporter
 from app.agents.specialists import make_specialist_runner
 from app.agents.supervisor import build_supervisor
 from app.agents.synthesizer import make_synthesizer
@@ -28,10 +29,10 @@ def read_json(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def dumb_baseline(folder: Path, alert: dict) -> tuple[str, int]:
+def dumb_baseline(folder: Path, alert: dict) -> tuple[str, int, None]:
     """The laziest possible 'agent': blame whatever service the alert names."""
     service = alert["service"]
-    return f"Root-cause service: {service}. Proposed action: restart {service}.", 0
+    return f"Root-cause service: {service}. Proposed action: restart {service}.", 0, None
 
 
 def make_agent_runner(settings):
@@ -39,7 +40,7 @@ def make_agent_runner(settings):
     runbooks = build_runbook_search(settings)  # built once, shared by every run
     runbook_tools = make_runbook_tools(runbooks)
 
-    def run(folder: Path, alert: dict) -> tuple[str, int]:
+    def run(folder: Path, alert: dict) -> tuple[str, int, None]:
         tools = make_telemetry_tools(LocalTelemetry(folder)) + runbook_tools
         agent = build_agent(model, tools, max_steps=MAX_STEPS)
         result = agent.invoke(
@@ -51,7 +52,7 @@ def make_agent_runner(settings):
                 "steps": 0,
             }
         )
-        return str(result["messages"][-1].text), result["steps"]
+        return str(result["messages"][-1].text), result["steps"], None  # no structured report
 
     return run, type(runbooks).__name__
 
@@ -62,17 +63,18 @@ def make_multi_runner(settings, with_critic: bool = False):
     runbooks = build_runbook_search(settings)
     synthesize = make_synthesizer(model, make_runbook_tools(runbooks))
     critique = make_critic(model) if with_critic else None
+    finalize = make_reporter(model)
 
-    def run(folder: Path, alert: dict) -> tuple[str, str]:
+    def run(folder: Path, alert: dict) -> tuple[str, str, dict]:
         tools = make_telemetry_tools(LocalTelemetry(folder))
         specialists = make_specialist_runner(model, tools, sorted(KNOWN_SERVICES))
-        graph = build_supervisor(specialists, synthesize, critique)
+        graph = build_supervisor(specialists, synthesize, critique, finalize=finalize)
         result = graph.invoke({"alert": json.dumps(alert), "findings": []})
         if "verdict" not in result:
-            return result["answer"], "-"  # steps are spread over 4 agents; not comparable
+            return result["answer"], "-", result["report"]  # steps spread over 4 agents
         # steps column shows critic rounds + whether the last draft was approved, e.g. r2ok
         approved = "ok" if result["verdict"]["approved"] else "no"
-        return result["answer"], f"r{result['rounds']}{approved}"
+        return result["answer"], f"r{result['rounds']}{approved}", result["report"]
 
     return run, type(runbooks).__name__
 
@@ -80,7 +82,8 @@ def make_multi_runner(settings, with_critic: bool = False):
 def row_text(r: dict) -> str:
     head = f"{r['scenario']:18} {r['run']:>3} {r['steps']:>5} {r['score']:>5}"
     tail = f"{r['service_ok']!s:7} {r['evidence']:>8} {r['action_ok']!s:6}"
-    return f"{head}  {tail} {r['mentioned_red_herring']}"
+    proposed = r["report"]["action"]["type"] if r.get("report") else "-"
+    return f"{head}  {tail} {r['mentioned_red_herring']!s:7} {proposed}"
 
 
 settings = get_settings()
@@ -111,16 +114,19 @@ for folder in folders:
         if rows and mode != "baseline":
             time.sleep(PAUSE_SECONDS)
         try:
-            text, steps = run(folder, alert)
+            text, steps, report = run(folder, alert)
         except Exception as exc:  # noqa: BLE001 - one failed run must not stop the benchmark
             rows.append({**base, "failed": True, "error": str(exc)[:300]})
             print(f"  {folder.name} run {i + 1}: FAILED", flush=True)
             continue
-        scored_row = score_answer(text, answer)
-        rows.append({**base, "failed": False, "steps": steps, "answer_text": text, **scored_row})
+        scored_row = score_answer(text, answer, report)
+        rows.append(
+            {**base, "failed": False, "steps": steps, "answer_text": text, "report": report}
+            | scored_row
+        )
         print(f"  {folder.name} run {i + 1}: score {scored_row['score']}", flush=True)
 
-print("scenario            run steps score  service evidence action herring")
+print("scenario            run steps score  service evidence action herring proposed")
 for r in rows:
     if r["failed"]:
         print(f"{r['scenario']:18} {r['run']:>3}  FAILED (not scored): {r['error'][:50]}")

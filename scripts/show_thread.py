@@ -45,7 +45,9 @@ with open_checkpointer(settings.database_url.get_secret_value()) as saver:
             review = (
                 f"  critic r{values['rounds']} approved={verdict['approved']}" if verdict else ""
             )
-            print(f"step {step:>2}  {source:6} findings={names}  answer={done}{review}")
+            report = values.get("report")
+            action = f"  action={report['action']['type']}" if report else ""
+            print(f"step {step:>2}  {source:6} findings={names}  answer={done}{review}{action}")
         else:  # single-agent thread
             messages = values.get("messages", [])
             last = type(messages[-1]).__name__ if messages else "-"

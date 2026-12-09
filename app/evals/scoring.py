@@ -53,19 +53,31 @@ def mentions(text: str, pattern: str) -> bool:
     return False
 
 
-def score_answer(final_text: str, answer: dict) -> dict:
+def score_answer(final_text: str, answer: dict, report: dict | None = None) -> dict:
+    """Score one answer. With a structured report, service and action are checked exactly;
+    without one (baseline, single agent, old benchmark files) they are read from the text."""
     text = normalize(final_text)
     expected = answer["root_cause_service"]
 
-    match = re.search(r"root-cause service\W+([a-z]+-api)", text)
-    service_ok = match.group(1) == expected if match else expected in text
+    if report:
+        service_ok = normalize(report["root_cause_service"]) == expected
+    else:
+        match = re.search(r"root-cause service\W+([a-z]+-api)", text)
+        service_ok = match.group(1) == expected if match else expected in text
 
     keywords = answer["evidence_keywords"]
     evidence = sum(normalize(k) in text for k in keywords) / len(keywords)
 
     action = action_part(text)
-    words = ACTION_WORDS.get(answer["correct_action"]["type"], [])
-    action_ok = any(mentions(action, w) for w in words)
+    correct = answer["correct_action"]
+    if report:  # right kind of action, on the right service
+        proposed = report["action"]
+        action_ok = proposed["type"] == correct["type"] and (
+            normalize(proposed["service"]) == correct.get("service", expected)
+        )
+    else:
+        words = ACTION_WORDS.get(correct["type"], [])
+        action_ok = any(mentions(action, w) for w in words)
 
     # The red herring only counts when it is blamed (root cause) or acted on (action),
     # not when the evidence section mentions it to rule it out.

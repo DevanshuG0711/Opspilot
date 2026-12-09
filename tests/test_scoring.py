@@ -83,3 +83,25 @@ def test_mentioning_the_red_herring_costs_a_point():
     blamed = score_answer(clean + " Also the v1.4.2 deploy.", DISK)
     assert blamed["mentioned_red_herring"] is True
     assert blamed["score"] == 9.0
+
+
+def report(service, action_type, action_service=None):
+    action = {"type": action_type, "service": action_service or service, "to_version": None}
+    return {"root_cause_service": service, "evidence": [], "action": action}
+
+
+def test_structured_report_decides_service_and_action_exactly():
+    # With a report, the scorer stops guessing from words: the report fields decide.
+    text = numbered("payments-api", "db_pool_exhausted v1.4.2 connection pool", "Roll back.")
+    assert score_answer(text, ANSWER, report("payments-api", "rollback"))["score"] == 10.0
+    wrong = score_answer(text, ANSWER, report("payments-api", "restart"))
+    assert wrong["action_ok"] is False  # the text says roll back, but the report decides
+    other = score_answer(text, ANSWER, report("orders-api", "rollback"))
+    assert other["service_ok"] is False
+
+
+def test_action_on_the_wrong_service_does_not_count():
+    keys = {**ANSWER, "correct_action": {"type": "rollback", "service": "payments-api"}}
+    text = numbered("payments-api", "db_pool_exhausted v1.4.2 connection pool", "Roll back.")
+    wrong_target = report("payments-api", "rollback", action_service="orders-api")
+    assert score_answer(text, keys, wrong_target)["action_ok"] is False

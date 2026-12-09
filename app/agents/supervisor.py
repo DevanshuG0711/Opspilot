@@ -1,9 +1,11 @@
-"""Supervisor graph: parallel specialists -> synthesize -> (optional) critic loop.
+"""Supervisor graph: parallel specialists -> synthesize -> (optional) critic loop -> finalize.
 
-START --Send x3--> specialist ---> synthesize ---> critic --approved / round cap--> END
+START --Send x3--> specialist ---> synthesize ---> critic --approved / round cap--> finalize
                        ^               ^             |
                        |               +--feedback---+
                        +--Send(follow-up question)---+
+
+finalize (optional) turns the last answer into a structured report (app/domain/actions.py).
 """
 
 import operator
@@ -41,6 +43,7 @@ class InvestigationState(TypedDict):
     answer: NotRequired[str]
     verdict: NotRequired[Verdict]
     rounds: NotRequired[int]  # how many drafts the critic has reviewed
+    report: NotRequired[dict]  # IncidentReport as a plain dict, set by finalize
 
 
 class SpecialistInput(TypedDict):
@@ -55,6 +58,7 @@ class SpecialistInput(TypedDict):
 RunSpecialist = Callable[[str, str, str], str]  # (name, alert, question) -> summary
 Synthesize = Callable[[str, list[Finding], str], str]  # (alert, findings, feedback) -> answer
 Critique = Callable[[str, list[Finding], str], Verdict]  # (alert, findings, answer) -> verdict
+Finalize = Callable[[str], dict]  # (answer) -> IncidentReport as a dict
 
 
 def build_supervisor(
@@ -63,7 +67,10 @@ def build_supervisor(
     critique: Critique | None = None,
     max_rounds: int = MAX_CRITIC_ROUNDS,
     checkpointer=None,
+    finalize: Finalize | None = None,
 ):
+    done = "finalize" if finalize else END  # where the graph goes once the answer is final
+
     def send(specialist: str, alert: str, question: str = "") -> Send:
         return Send("specialist", {"specialist": specialist, "alert": alert, "question": question})
 
@@ -86,10 +93,13 @@ def build_supervisor(
         verdict = critique(state["alert"], state["findings"], state["answer"])
         return {"verdict": verdict, "rounds": state.get("rounds", 0) + 1}
 
+    def finalize_node(state: InvestigationState) -> dict:
+        return {"report": finalize(state["answer"])}
+
     def after_critic(state: InvestigationState):
         verdict = state["verdict"]
         if verdict["approved"] or state["rounds"] >= max_rounds:
-            return END
+            return done
         follow_ups = [f for f in verdict["follow_ups"] if f["specialist"] in SPECIALISTS]
         if follow_ups:
             return [send(f["specialist"], state["alert"], f["question"]) for f in follow_ups]
@@ -100,10 +110,13 @@ def build_supervisor(
     graph.add_node("synthesize", synthesize_node)
     graph.add_conditional_edges(START, dispatch, ["specialist"])
     graph.add_edge("specialist", "synthesize")  # waits for all parallel runs to finish
+    if finalize:
+        graph.add_node("finalize", finalize_node)
+        graph.add_edge("finalize", END)
     if critique is None:
-        graph.add_edge("synthesize", END)
+        graph.add_edge("synthesize", done)
     else:
         graph.add_node("critic", critic_node)
         graph.add_edge("synthesize", "critic")
-        graph.add_conditional_edges("critic", after_critic, ["specialist", "synthesize", END])
+        graph.add_conditional_edges("critic", after_critic, ["specialist", "synthesize", done])
     return graph.compile(checkpointer=checkpointer)

@@ -113,3 +113,26 @@ def test_unknown_specialist_in_follow_up_is_ignored():
     run(rec, critic)
     assert all(name in SPECIALISTS for name, _ in rec.specialist_calls)
     assert len(rec.specialist_calls) == 3  # went straight back to synthesize
+
+
+# --- Week 3 Step 1: structured report ---
+
+
+def fake_finalize(answer):
+    return {"root_cause_service": "payments-api", "evidence": [], "action": {"type": answer}}
+
+
+def test_finalize_turns_the_final_answer_into_a_report():
+    graph = build_supervisor(Recorder().specialist, Recorder().synthesize, finalize=fake_finalize)
+    result = graph.invoke({"alert": "x", "findings": []})
+    assert result["report"]["action"]["type"] == "draft 1 from 3 findings"
+
+
+def test_finalize_runs_once_on_the_last_draft_after_the_critic():
+    rec, seen = Recorder(), []
+    critic = scripted_critic(verdict(False, "fix"), verdict(True))
+    graph = build_supervisor(
+        rec.specialist, rec.synthesize, critic, finalize=lambda a: seen.append(a) or {}
+    )
+    graph.invoke({"alert": "x", "findings": []})
+    assert seen == ["draft 2 from 3 findings"]  # not the rejected first draft

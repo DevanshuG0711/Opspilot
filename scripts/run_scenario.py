@@ -7,6 +7,7 @@ Usage:
     add --no-db to skip Postgres checkpointing (e.g. on the office network)
 """
 
+import json
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -16,6 +17,7 @@ from app.adapters.runbooks.factory import build_runbook_search
 from app.adapters.telemetry.local import KNOWN_SERVICES, LocalTelemetry
 from app.agents.critic import make_critic
 from app.agents.prompts import INVESTIGATOR_PROMPT
+from app.agents.reporter import make_reporter
 from app.agents.specialists import make_specialist_runner
 from app.agents.supervisor import build_supervisor
 from app.agents.synthesizer import make_synthesizer
@@ -54,6 +56,7 @@ with open_checkpointer(db_url) as checkpointer:
             make_synthesizer(model, runbook_tools),
             critique=make_critic(model) if critic else None,
             checkpointer=checkpointer,
+            finalize=make_reporter(model),
         )
         result = graph.invoke({"alert": alert, "findings": []}, config=config)
     else:
@@ -80,6 +83,7 @@ if multi:
         if v["feedback"]:
             print("last feedback:", v["feedback"])
     print("\nFINAL", result["answer"])
+    print("\nREPORT", json.dumps(result["report"], indent=2))
     print("checkpoints saved:", saved)
 else:
     for m in result["messages"][2:]:
