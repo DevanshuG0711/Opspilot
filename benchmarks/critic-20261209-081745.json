@@ -1,0 +1,497 @@
+{
+  "mode": "critic",
+  "provider": "azure",
+  "runbooks": "CosmosRunbooks",
+  "average": 10.0,
+  "runs_failed": 0,
+  "rows": [
+    {
+      "scenario": "bad_deploy",
+      "run": 1,
+      "failed": false,
+      "steps": "r2ok",
+      "answer_text": "1. **Root-cause service:** `payments-api`\n2. **Evidence:** `payments-api` repeatedly logged `\"database connection pool exhausted\"` and `error: \"db_pool_exhausted\"`; `POST /charge` returned `status: 500` with `latency_ms` values `1.4` and `0.9`. Its deploy changed `v1.4.1` to `v1.4.2` and reduced the DB connection pool from `20` to `5`. `orders-api`\u2019s `502` errors followed its dependency call to `payments-api`, which failed with `\"500 Internal Server Error\"`.\n3. **Proposed action: rollback** `payments-api` to `v1.4.1`.",
+      "report": {
+        "root_cause_service": "payments-api",
+        "evidence": [
+          "\"database connection pool exhausted\"",
+          "\"db_pool_exhausted\"",
+          "status: 500",
+          "latency_ms values 1.4 and 0.9",
+          "v1.4.1",
+          "v1.4.2",
+          "502",
+          "\"500 Internal Server Error\""
+        ],
+        "action": {
+          "type": "rollback",
+          "service": "payments-api",
+          "to_version": "v1.4.1",
+          "reason": "payments-api repeatedly logged \"database connection pool exhausted\" and error: \"db_pool_exhausted\"."
+        }
+      },
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false
+    },
+    {
+      "scenario": "bad_deploy",
+      "run": 2,
+      "failed": false,
+      "steps": "r2ok",
+      "answer_text": "1. **Root-cause service:** `payments-api`. Its own database-pool failure explains the `orders-api` errors.\n\n2. **Evidence:** On `payments-api` version `v1.4.2`, repeated `POST /charge` requests returned `status: 500` with `database connection pool exhausted` and `error: \"db_pool_exhausted\"`. The deploy changed the pool size from `20` to `5`. The failing requests had `latency_ms` values from `0.9` to `1.4`. `orders-api` returned `status: 502` after receiving `Server error '500 Internal Server Error'` from `payments-api`; its failing requests had `latency_ms` values `39.6`, `15.3`, and `13.6`.\n\n3. **Proposed action: rollback** `payments-api` to undo the pool-size reduction.",
+      "report": {
+        "root_cause_service": "payments-api",
+        "evidence": [
+          "v1.4.2",
+          "POST /charge",
+          "status: 500",
+          "database connection pool exhausted",
+          "error: \"db_pool_exhausted\"",
+          "20",
+          "5",
+          "0.9",
+          "1.4",
+          "status: 502",
+          "Server error '500 Internal Server Error'",
+          "39.6",
+          "15.3",
+          "13.6"
+        ],
+        "action": {
+          "type": "rollback",
+          "service": "payments-api",
+          "to_version": null,
+          "reason": "The database-pool failure on payments-api version v1.4.2 caused repeated POST /charge requests to return status: 500 with database connection pool exhausted after the pool size changed from 20 to 5."
+        }
+      },
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false
+    },
+    {
+      "scenario": "bad_deploy",
+      "run": 3,
+      "failed": false,
+      "steps": "r2ok",
+      "answer_text": "1. **Root-cause service:** `payments-api`. `orders-api` is failing because its calls to the dependency fail.\n2. **Evidence:** `payments-api` logged `database connection pool exhausted` and `error: db_pool_exhausted`; its `POST /charge` requests returned `status: 500` with `latency_ms` from `0.9` to `1.4`. Version `v1.4.2` replaced `v1.4.1` and changed the DB connection pool size \u201cfrom 20 to 5.\u201d `orders-api` logged `Server error '500 Internal Server Error'` from `payments-api` and returned `status: 502`, with `latency_ms` from `13.6` to `39.6`.\n3. **Proposed action: rollback** `payments-api` to `v1.4.1`.",
+      "report": {
+        "root_cause_service": "payments-api",
+        "evidence": [
+          "database connection pool exhausted",
+          "error: db_pool_exhausted",
+          "POST /charge",
+          "status: 500",
+          "latency_ms from 0.9 to 1.4",
+          "v1.4.2",
+          "v1.4.1",
+          "from 20 to 5",
+          "Server error '500 Internal Server Error'",
+          "status: 502",
+          "latency_ms from 13.6 to 39.6"
+        ],
+        "action": {
+          "type": "rollback",
+          "service": "payments-api",
+          "to_version": "v1.4.1",
+          "reason": "payments-api logged `database connection pool exhausted` and `error: db_pool_exhausted`, while v1.4.2 changed the DB connection pool size from 20 to 5."
+        }
+      },
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false
+    },
+    {
+      "scenario": "disk_full",
+      "run": 1,
+      "failed": false,
+      "steps": "r2ok",
+      "answer_text": "1. **Root-cause service:** `payments-api`. Its logs report `cannot write receipt: no space left on device` with `error: disk_full` and `disk_used_percent: 97`. Its `POST /charge` requests returned `status: 500` with `latency_ms` values `1.8` and `0.9`. The `orders-api` failures are downstream: its logs report a payments call failing with `500 Internal Server Error`, followed by `POST /orders` responses with `status: 502`.\n\n2. **Proposed action:** `free_disk_space` on `payments-api`.",
+      "report": {
+        "root_cause_service": "payments-api",
+        "evidence": [
+          "cannot write receipt: no space left on device",
+          "error: disk_full",
+          "disk_used_percent: 97",
+          "status: 500",
+          "latency_ms values `1.8` and `0.9`",
+          "500 Internal Server Error",
+          "status: 502"
+        ],
+        "action": {
+          "type": "free_disk_space",
+          "service": "payments-api",
+          "to_version": null,
+          "reason": "Its logs report `cannot write receipt: no space left on device` with `error: disk_full` and `disk_used_percent: 97`."
+        }
+      },
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false
+    },
+    {
+      "scenario": "disk_full",
+      "run": 2,
+      "failed": false,
+      "steps": "r2ok",
+      "answer_text": "1. **Root-cause service:** `payments-api`. `orders-api` is returning `502` because its dependency, `payments-api`, returns `500`; the dependency failure is the root cause.\n\n2. **Evidence:** `payments-api` repeatedly logged `cannot write receipt: no space left on device` with `error: disk_full`, and `/charge` requests repeatedly returned `status: 500`. Its `disk_used_percent` was `97` and `avg_latency_ms` was `1.4`. `orders-api` received `500 Internal Server Error` from `payments-api` and returned `status: 502`; its logged `latency_ms` values included `27.0`, `20.2`, and `13.4`. The reported deploy changes do not establish a deploy-caused failure.\n\n3. **Proposed action:** `free_disk_space`",
+      "report": {
+        "root_cause_service": "payments-api",
+        "evidence": [
+          "cannot write receipt: no space left on device",
+          "error: disk_full",
+          "status: 500",
+          "97",
+          "1.4",
+          "500 Internal Server Error",
+          "status: 502",
+          "27.0",
+          "20.2",
+          "13.4"
+        ],
+        "action": {
+          "type": "free_disk_space",
+          "service": "payments-api",
+          "to_version": null,
+          "reason": "payments-api repeatedly logged `cannot write receipt: no space left on device` with `error: disk_full`, and its `disk_used_percent` was `97`."
+        }
+      },
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false
+    },
+    {
+      "scenario": "disk_full",
+      "run": 3,
+      "failed": false,
+      "steps": "r2ok",
+      "answer_text": "1. **Root-cause service:** `payments-api`\n2. **Evidence:** Its `/charge` requests logged `status: 500` with `cannot write receipt: no space left on device` and `error: disk_full`; its `disk_used_percent` was `97%`. `orders-api` logged `status: 502` when its `payments-api` dependency call failed with `500 Internal Server Error`, so its failures are downstream symptoms.\n3. **Proposed action:** `free_disk_space`",
+      "report": {
+        "root_cause_service": "payments-api",
+        "evidence": [
+          "status: 500",
+          "cannot write receipt: no space left on device",
+          "error: disk_full",
+          "97%",
+          "status: 502",
+          "500 Internal Server Error"
+        ],
+        "action": {
+          "type": "free_disk_space",
+          "service": "payments-api",
+          "to_version": null,
+          "reason": "Its `/charge` requests logged `status: 500` with `cannot write receipt: no space left on device` and `error: disk_full`; its `disk_used_percent` was `97%`."
+        }
+      },
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false
+    },
+    {
+      "scenario": "memory_leak",
+      "run": 1,
+      "failed": false,
+      "steps": "r2ok",
+      "answer_text": "1. **Root-cause service:** `payments-api`\n2. **Evidence:** `payments-api` logged `worker ran out of memory and was restarted` with `error: out_of_memory` at `memory_used_percent` values `96`, `99`, and `99`; metrics showed `memory_used_percent` at `99%`. Its `/charge` requests returned `status: 503` with `latency_ms` values from `2.3` to `2.8`. `orders-api` logged `payments call failed` with `503 Service Unavailable`, consistent with its `POST /orders` `status: 502` errors being downstream symptoms.\n3. **Proposed action:** `restart`",
+      "report": {
+        "root_cause_service": "payments-api",
+        "evidence": [
+          "worker ran out of memory and was restarted",
+          "error: out_of_memory",
+          "96",
+          "99",
+          "99%",
+          "status: 503",
+          "2.3",
+          "2.8",
+          "503 Service Unavailable",
+          "status: 502"
+        ],
+        "action": {
+          "type": "restart",
+          "service": "payments-api",
+          "to_version": null,
+          "reason": "payments-api logged `worker ran out of memory and was restarted` with `error: out_of_memory`."
+        }
+      },
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false
+    },
+    {
+      "scenario": "memory_leak",
+      "run": 2,
+      "failed": false,
+      "steps": "r2ok",
+      "answer_text": "1. **Root-cause service:** `payments-api`\n2. **Evidence:** `payments-api` returned `status: 503` on `POST /charge` at `latency_ms: 2.3\u20132.8 ms`. Its logs report `worker ran out of memory and was restarted`, `error: out_of_memory`, with `memory_used_percent: 96`, `99`, and repeated `99`. `orders-api` logged `Server error '503 Service Unavailable'` from `payments-api` and returned `status: 502` for `POST /orders` at `latency_ms: 45.2` (further 502s at `44.4\u201351.1 ms`), consistent with a dependent-service failure.\n3. **Proposed action:** `restart`",
+      "report": {
+        "root_cause_service": "payments-api",
+        "evidence": [
+          "status: 503",
+          "latency_ms: 2.3\u20132.8 ms",
+          "worker ran out of memory and was restarted",
+          "error: out_of_memory",
+          "memory_used_percent: 96",
+          "memory_used_percent: 99",
+          "Server error '503 Service Unavailable'",
+          "status: 502",
+          "latency_ms: 45.2",
+          "44.4\u201351.1 ms"
+        ],
+        "action": {
+          "type": "restart",
+          "service": "payments-api",
+          "to_version": null,
+          "reason": "Its logs report `worker ran out of memory and was restarted`, `error: out_of_memory`, with `memory_used_percent: 96`, `99`, and repeated `99`."
+        }
+      },
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false
+    },
+    {
+      "scenario": "memory_leak",
+      "run": 3,
+      "failed": false,
+      "steps": "r2ok",
+      "answer_text": "1. **Root-cause service:** `payments-api`\n2. **Evidence:** `payments-api` logged `worker ran out of memory and was restarted`, with `error: \"out_of_memory\"` and `memory_used_percent` values of `96`, `99`, and `99`. Its `memory_used_percent` reached `99%`, and `POST /charge` returned `status: 503` with `latency_ms` values of `2.3`\u2013`2.8`. `orders-api` logged `Server error '503 Service Unavailable'` from `payments-api` and returned `status: 502`; this points to a dependency failure rather than an orders-api root cause.\n3. **Proposed action:** `restart` \u2014 the findings show an out-of-memory worker restart in `payments-api`, consistent with a bad runtime state.",
+      "report": {
+        "root_cause_service": "payments-api",
+        "evidence": [
+          "worker ran out of memory and was restarted",
+          "out_of_memory",
+          "96",
+          "99",
+          "99%",
+          "503",
+          "2.3",
+          "2.8",
+          "503 Service Unavailable",
+          "502"
+        ],
+        "action": {
+          "type": "restart",
+          "service": "payments-api",
+          "to_version": null,
+          "reason": "The findings show an out-of-memory worker restart in payments-api, consistent with a bad runtime state."
+        }
+      },
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false
+    },
+    {
+      "scenario": "orders_bad_config",
+      "run": 1,
+      "failed": false,
+      "steps": "r2ok",
+      "answer_text": "1. **Root-cause service:** `orders-api`\n2. **Evidence:** `POST /orders` repeatedly returned `status: 500`, with `latency_ms` values of `52.0`, `40.9`, and `63.3`. The logs report `\"order cache misconfigured: ORDER_CACHE_URL is not set\"` with `error: \"config_missing\"`. Metrics show `requests: 21`, `errors: 20`, and an error rate of **95.2%**. Deploy `v2.3.0` from `v2.2.0` explicitly changed order lookup to use a new cache and says it \u201cneeds ORDER_CACHE_URL.\u201d\n3. **Proposed action: rollback** `orders-api` from `v2.3.0` to `v2.2.0`.",
+      "report": {
+        "root_cause_service": "orders-api",
+        "evidence": [
+          "status: 500",
+          "52.0",
+          "40.9",
+          "63.3",
+          "\"order cache misconfigured: ORDER_CACHE_URL is not set\"",
+          "error: \"config_missing\"",
+          "requests: 21",
+          "errors: 20",
+          "95.2%",
+          "v2.3.0",
+          "v2.2.0",
+          "needs ORDER_CACHE_URL"
+        ],
+        "action": {
+          "type": "rollback",
+          "service": "orders-api",
+          "to_version": "v2.2.0",
+          "reason": "The logs report \"order cache misconfigured: ORDER_CACHE_URL is not set\" with error: \"config_missing\", and deploy v2.3.0 from v2.2.0 explicitly changed order lookup to use a new cache and says it \u201cneeds ORDER_CACHE_URL.\u201d"
+        }
+      },
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false
+    },
+    {
+      "scenario": "orders_bad_config",
+      "run": 2,
+      "failed": false,
+      "steps": "r2ok",
+      "answer_text": "1. **Root-cause service: orders-api.** Its own new order-cache configuration is missing; payments-api is healthy and is not the cause.\n2. **Evidence:** orders-api logs repeatedly report `order cache misconfigured: ORDER_CACHE_URL is not set` with `error: config_missing`; its `POST /orders` requests returned `status: 500`, with observed `latency_ms` values `52.0`, `40.9`, and `63.3`. Metrics show `requests: 21`, `errors: 20` (about `95.2%`). The `v2.3.0` deploy changed order lookup to use a new order cache and explicitly says it \u201cneeds ORDER_CACHE_URL\u201d; it replaced `v2.2.0`. By contrast, payments-api had `errors: 0`, `avg_latency_ms: 1.3`, and `disk_used_percent: 41`.\n3. **Proposed action: rollback** orders-api to `v2.2.0`.",
+      "report": {
+        "root_cause_service": "orders-api",
+        "evidence": [
+          "order cache misconfigured: ORDER_CACHE_URL is not set",
+          "error: config_missing",
+          "status: 500",
+          "52.0",
+          "40.9",
+          "63.3",
+          "requests: 21",
+          "errors: 20",
+          "95.2%",
+          "v2.3.0",
+          "needs ORDER_CACHE_URL",
+          "v2.2.0"
+        ],
+        "action": {
+          "type": "rollback",
+          "service": "orders-api",
+          "to_version": "v2.2.0",
+          "reason": "Its own new order-cache configuration is missing; the v2.3.0 deploy changed order lookup to use a new order cache and explicitly says it \u201cneeds ORDER_CACHE_URL\u201d."
+        }
+      },
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false
+    },
+    {
+      "scenario": "orders_bad_config",
+      "run": 3,
+      "failed": false,
+      "steps": "r1ok",
+      "answer_text": "1. **Root-cause service:** `orders-api`\n2. **Evidence:** `POST /orders` repeatedly returned `status: 500`, with `errors` = `20` of `requests` = `21` (95.2%). The error was `\"order cache misconfigured: ORDER_CACHE_URL is not set\"` with `error: \"config_missing\"`. Deploy `v2.3.0` changed order lookup to use a new cache and explicitly says it \u201cneeds ORDER_CACHE_URL\u201d; it followed `v2.2.0`. Payments remained healthy: `POST /charge` returned `status: 200`, and `errors` = `0`.\n3. **Proposed action \u2014 rollback:** Roll back `orders-api` from `v2.3.0` to `v2.2.0`.",
+      "report": {
+        "root_cause_service": "orders-api",
+        "evidence": [
+          "status: 500",
+          "errors = 20",
+          "requests = 21",
+          "95.2%",
+          "order cache misconfigured: ORDER_CACHE_URL is not set",
+          "config_missing",
+          "v2.3.0",
+          "v2.2.0",
+          "status: 200",
+          "errors = 0"
+        ],
+        "action": {
+          "type": "rollback",
+          "service": "orders-api",
+          "to_version": "v2.2.0",
+          "reason": "Deploy v2.3.0 changed order lookup to use a new cache and explicitly says it \u201cneeds ORDER_CACHE_URL\u201d; it followed v2.2.0."
+        }
+      },
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false
+    },
+    {
+      "scenario": "slow_dependency",
+      "run": 1,
+      "failed": false,
+      "steps": "r2no",
+      "answer_text": "1. **Root-cause service:** `payments-api`\n2. **Evidence:** `payments-api` `POST /charge` requests return `status: 200` but have `latency_ms` from `2479.1` to `2527.3` and `avg_latency_ms` of `2507.5`. Meanwhile, `orders-api` logs `status: 504` with error message `\"payments call timed out\"` and `latency_ms` from `1513.1` to `1542.6`. This points to slow payments responses causing the orders failures. The `payments-api` deploy changed the DB connection pool from 20 to 5, but the findings do not establish that change as the cause.\n3. **Proposed action:** `investigate_further`",
+      "report": {
+        "root_cause_service": "payments-api",
+        "evidence": [
+          "status: 200",
+          "latency_ms: 2479.1",
+          "latency_ms: 2527.3",
+          "avg_latency_ms: 2507.5",
+          "status: 504",
+          "\"payments call timed out\"",
+          "latency_ms: 1513.1",
+          "latency_ms: 1542.6"
+        ],
+        "action": {
+          "type": "investigate_further",
+          "service": "payments-api",
+          "to_version": null,
+          "reason": "The findings do not establish that change as the cause."
+        }
+      },
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false
+    },
+    {
+      "scenario": "slow_dependency",
+      "run": 2,
+      "failed": false,
+      "steps": "r2no",
+      "answer_text": "1. **Root-cause service:** `payments-api` is the likely source of the slowdown; `orders-api` appears to be timing out on that dependency.\n2. **Evidence:** `payments-api` returned `status: 200` for `POST /charge`, but `latency_ms` ranged from `2479.1` to `2527.3`, with `avg_latency_ms` of `2507.5`. Meanwhile, `orders-api` logged `payments call timed out` and returned `status: 504` with `latency_ms` from `1513.1` to `1542.6`. The latest payments deploy changed the DB connection pool from 20 to 5 (`v1.4.2`), but no finding links that change to the latency. No runbook matched.\n3. **Proposed action:** `investigate_further` \u2014 no finding connects the failure to a mitigation available in the action list.",
+      "report": {
+        "root_cause_service": "payments-api",
+        "evidence": [
+          "status: 200",
+          "POST /charge",
+          "latency_ms ranged from 2479.1 to 2527.3",
+          "avg_latency_ms of 2507.5",
+          "payments call timed out",
+          "status: 504",
+          "latency_ms from 1513.1 to 1542.6",
+          "v1.4.2"
+        ],
+        "action": {
+          "type": "investigate_further",
+          "service": "payments-api",
+          "to_version": null,
+          "reason": "No finding connects the failure to a mitigation available in the action list."
+        }
+      },
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false
+    },
+    {
+      "scenario": "slow_dependency",
+      "run": 3,
+      "failed": false,
+      "steps": "r2ok",
+      "answer_text": "1. **Root-cause service:** `payments-api`. Its `/charge` calls are consistently slow, while `orders-api` reports timeouts to that dependency.\n2. **Evidence:** `payments-api` `/charge` requests returned `status: 200` with `latency_ms` from `2479.1` to `2527.3`; its `avg_latency_ms=2507.5`. `orders-api` repeatedly logged `\"payments call timed out\"` for dependency `\"payments-api\"` and returned `status: 504` with `latency_ms` from `1513.1` to `1542.6`. The recent `payments-api` change was `v1.4.1` to `v1.4.2`, \u201cReduce DB connection pool size from 20 to 5,\u201d but the findings show no database connection-pool waits or errors linking that change to the latency.\n3. **Proposed action:** `investigate_further`.",
+      "report": {
+        "root_cause_service": "payments-api",
+        "evidence": [
+          "status: 200",
+          "latency_ms from 2479.1 to 2527.3",
+          "avg_latency_ms=2507.5",
+          "\"payments call timed out\"",
+          "dependency \"payments-api\"",
+          "status: 504",
+          "latency_ms from 1513.1 to 1542.6"
+        ],
+        "action": {
+          "type": "investigate_further",
+          "service": "payments-api",
+          "to_version": null,
+          "reason": "The findings show no database connection-pool waits or errors linking that change to the latency."
+        }
+      },
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false
+    }
+  ]
+}
