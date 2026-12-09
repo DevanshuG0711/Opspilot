@@ -47,6 +47,8 @@ with open_checkpointer(settings.database_url.get_secret_value()) as saver:
             )
             report = values.get("report")
             action = f"  action={report['action']['type']}" if report else ""
+            if values.get("decision"):
+                action += f" gate={values['decision']['status']}"
             print(f"step {step:>2}  {source:6} findings={names}  answer={done}{review}{action}")
         else:  # single-agent thread
             messages = values.get("messages", [])

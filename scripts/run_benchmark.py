@@ -10,6 +10,7 @@ from app.adapters.telemetry.local import KNOWN_SERVICES, LocalTelemetry
 from app.agents.critic import make_critic
 from app.agents.prompts import INVESTIGATOR_PROMPT
 from app.agents.reporter import make_reporter
+from app.agents.safety_gate import make_gate
 from app.agents.specialists import make_specialist_runner
 from app.agents.supervisor import build_supervisor
 from app.agents.synthesizer import make_synthesizer
@@ -68,13 +69,15 @@ def make_multi_runner(settings, with_critic: bool = False):
     def run(folder: Path, alert: dict) -> tuple[str, str, dict]:
         tools = make_telemetry_tools(LocalTelemetry(folder))
         specialists = make_specialist_runner(model, tools, sorted(KNOWN_SERVICES))
-        graph = build_supervisor(specialists, synthesize, critique, finalize=finalize)
+        gate = make_gate(KNOWN_SERVICES, LocalTelemetry(folder))
+        graph = build_supervisor(specialists, synthesize, critique, finalize=finalize, gate=gate)
         result = graph.invoke({"alert": json.dumps(alert), "findings": []})
+        report = {**result["report"], "gate": result["decision"]}  # saved together in the row
         if "verdict" not in result:
-            return result["answer"], "-", result["report"]  # steps spread over 4 agents
+            return result["answer"], "-", report  # steps spread over 4 agents
         # steps column shows critic rounds + whether the last draft was approved, e.g. r2ok
         approved = "ok" if result["verdict"]["approved"] else "no"
-        return result["answer"], f"r{result['rounds']}{approved}", result["report"]
+        return result["answer"], f"r{result['rounds']}{approved}", report
 
     return run, type(runbooks).__name__
 
@@ -82,8 +85,10 @@ def make_multi_runner(settings, with_critic: bool = False):
 def row_text(r: dict) -> str:
     head = f"{r['scenario']:18} {r['run']:>3} {r['steps']:>5} {r['score']:>5}"
     tail = f"{r['service_ok']!s:7} {r['evidence']:>8} {r['action_ok']!s:6}"
-    proposed = r["report"]["action"]["type"] if r.get("report") else "-"
-    return f"{head}  {tail} {r['mentioned_red_herring']!s:7} {proposed}"
+    report = r.get("report") or {}
+    proposed = report["action"]["type"] if report else "-"
+    gate = report.get("gate", {}).get("status", "-")
+    return f"{head}  {tail} {r['mentioned_red_herring']!s:7} {proposed:20} {gate}"
 
 
 settings = get_settings()
@@ -126,7 +131,7 @@ for folder in folders:
         )
         print(f"  {folder.name} run {i + 1}: score {scored_row['score']}", flush=True)
 
-print("scenario            run steps score  service evidence action herring proposed")
+print("scenario            run steps score  service evidence action herring proposed  gate")
 for r in rows:
     if r["failed"]:
         print(f"{r['scenario']:18} {r['run']:>3}  FAILED (not scored): {r['error'][:50]}")

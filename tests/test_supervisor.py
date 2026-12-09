@@ -1,5 +1,7 @@
 import threading
 
+import pytest
+
 from app.agents.supervisor import MAX_CRITIC_ROUNDS, SPECIALISTS, build_supervisor
 
 
@@ -136,3 +138,25 @@ def test_finalize_runs_once_on_the_last_draft_after_the_critic():
     )
     graph.invoke({"alert": "x", "findings": []})
     assert seen == ["draft 2 from 3 findings"]  # not the rejected first draft
+
+
+# --- Week 3 Step 2: safety gate ---
+
+
+def test_safety_gate_checks_the_final_report():
+    seen = []
+
+    def gate(report):
+        seen.append(report)
+        return {"status": "blocked", "reasons": ["test"]}
+
+    rec = Recorder()
+    graph = build_supervisor(rec.specialist, rec.synthesize, finalize=fake_finalize, gate=gate)
+    result = graph.invoke({"alert": "x", "findings": []})
+    assert seen == [result["report"]]  # it saw exactly the final report
+    assert result["decision"] == {"status": "blocked", "reasons": ["test"]}
+
+
+def test_gate_without_a_report_is_a_wiring_error():
+    with pytest.raises(ValueError, match="finalize"):
+        build_supervisor(Recorder().specialist, Recorder().synthesize, gate=lambda r: {})

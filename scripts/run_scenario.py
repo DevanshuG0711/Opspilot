@@ -18,6 +18,7 @@ from app.adapters.telemetry.local import KNOWN_SERVICES, LocalTelemetry
 from app.agents.critic import make_critic
 from app.agents.prompts import INVESTIGATOR_PROMPT
 from app.agents.reporter import make_reporter
+from app.agents.safety_gate import make_gate
 from app.agents.specialists import make_specialist_runner
 from app.agents.supervisor import build_supervisor
 from app.agents.synthesizer import make_synthesizer
@@ -39,7 +40,8 @@ settings = get_settings()
 model = build_chat_model(settings)
 runbooks = build_runbook_search(settings)
 print("runbooks:", type(runbooks).__name__, "| mode:", mode)
-telemetry_tools = make_telemetry_tools(LocalTelemetry(folder))
+telemetry = LocalTelemetry(folder)
+telemetry_tools = make_telemetry_tools(telemetry)
 runbook_tools = make_runbook_tools(runbooks)
 
 # One thread per investigation: every saved step is stored under this id.
@@ -57,6 +59,7 @@ with open_checkpointer(db_url) as checkpointer:
             critique=make_critic(model) if critic else None,
             checkpointer=checkpointer,
             finalize=make_reporter(model),
+            gate=make_gate(KNOWN_SERVICES, telemetry),
         )
         result = graph.invoke({"alert": alert, "findings": []}, config=config)
     else:
@@ -84,6 +87,7 @@ if multi:
             print("last feedback:", v["feedback"])
     print("\nFINAL", result["answer"])
     print("\nREPORT", json.dumps(result["report"], indent=2))
+    print("GATE  ", result["decision"]["status"], "; ".join(result["decision"]["reasons"]))
     print("checkpoints saved:", saved)
 else:
     for m in result["messages"][2:]:
