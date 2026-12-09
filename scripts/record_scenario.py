@@ -2,6 +2,7 @@
 
 Usage:
     python scripts/record_scenario.py <name> [--orders-fault MODE] [--payments-fault MODE]
+                                             [--orders-version V] [--payments-version V]
                                              [--requests 20]
 
 Writes logs + metrics into data/scenarios/<name>/. deploys.jsonl is copied from data/deploys.jsonl
@@ -30,6 +31,8 @@ parser = argparse.ArgumentParser()
 parser.add_argument("name")
 parser.add_argument("--orders-fault", default="none")
 parser.add_argument("--payments-fault", default="none")
+parser.add_argument("--orders-version")  # version written in the logs; default: the service's
+parser.add_argument("--payments-version")
 parser.add_argument("--requests", type=int, default=20)
 args = parser.parse_args()
 
@@ -37,6 +40,7 @@ folder = Path("data/scenarios") / args.name
 folder.mkdir(parents=True, exist_ok=True)
 log_dir = Path(tempfile.mkdtemp(prefix="opspilot-record-"))
 faults = {"orders-api": args.orders_fault, "payments-api": args.payments_fault}
+versions = {"orders-api": args.orders_version, "payments-api": args.payments_version}
 
 
 def wait_healthy(port: int, seconds: float = 20) -> None:
@@ -55,6 +59,8 @@ procs = []
 try:
     for service, (app, port) in SERVICES.items():
         env = {**os.environ, "FAULT_MODE": faults[service], "LOG_DIR": str(log_dir)}
+        if versions[service]:  # must match the newest deploy in the scenario's deploys.jsonl
+            env["SERVICE_VERSION"] = versions[service]
         cmd = [sys.executable, "-m", "uvicorn", app, "--host", "127.0.0.1", "--port", str(port)]
         procs.append(
             subprocess.Popen(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

@@ -1,0 +1,206 @@
+{
+  "mode": "critic",
+  "provider": "azure",
+  "runbooks": "CosmosRunbooks",
+  "average": 9.83,
+  "runs_failed": 0,
+  "rows": [
+    {
+      "scenario": "orders_bad_client",
+      "run": 1,
+      "failed": false,
+      "steps": "r2ok",
+      "answer_text": "1. **Root-cause service:** `orders-api`.\n\n2. **Evidence:** The payments logs repeatedly report `invalid charge request: unknown field 'amount_cents', expected 'amount'` with `error: invalid_request`, alongside `status: 400` and `latency_ms` values of `1.1`\u2013`1.7`. The orders logs show those `400 Bad Request` dependency failures followed by `POST /orders` `status: 502` and `latency_ms` values of `13.0`\u2013`36.5`. The `orders-api` deploy on `2026-11-27T11:20:00+00:00` changed `v2.3.0` to `v2.4.0` and upgraded to \u201cpayments-client 3.0 (sends charge amounts in cents),\u201d matching the rejected `amount_cents` field.\n\n3. **Proposed action \u2014 rollback:** Roll back `orders-api` from `v2.4.0` to `v2.3.0`.",
+      "report": {
+        "root_cause_service": "orders-api",
+        "evidence": [
+          "invalid charge request: unknown field 'amount_cents', expected 'amount'",
+          "error: invalid_request",
+          "status: 400",
+          "latency_ms values of `1.1`\u2013`1.7`",
+          "400 Bad Request",
+          "status: 502",
+          "latency_ms values of `13.0`\u2013`36.5`"
+        ],
+        "action": {
+          "type": "rollback",
+          "service": "orders-api",
+          "to_version": "v2.3.0",
+          "reason": "The `orders-api` deploy on `2026-11-27T11:20:00+00:00` changed `v2.3.0` to `v2.4.0` and upgraded to \u201cpayments-client 3.0 (sends charge amounts in cents),\u201d matching the rejected `amount_cents` field."
+        }
+      },
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false
+    },
+    {
+      "scenario": "orders_bad_client",
+      "run": 2,
+      "failed": false,
+      "steps": "r2ok",
+      "answer_text": "1. **Root-cause service: orders-api.** Its `v2.4.0` deploy changed the client to \u201csends charge amounts in cents,\u201d while payments-api rejects the resulting field: `unknown field 'amount_cents', expected 'amount'`. This links the deploy change directly to the request error.\n\n2. **Evidence:** payments-api returned `status: 400` with `latency_ms` values from `1.1` to `1.7` and `error: invalid_request`. orders-api recorded `Client error '400 Bad Request'` from `/charge` and returned `status: 502`, with `latency_ms` values from `13.0` to `36.5`. The relevant deploy replaced `v2.3.0` with `v2.4.0`. The orders-api failures are symptoms of its incompatible requests.\n\n3. **Proposed action: rollback** orders-api to `v2.3.0`.",
+      "report": {
+        "root_cause_service": "orders-api",
+        "evidence": [
+          "unknown field 'amount_cents', expected 'amount'",
+          "status: 400",
+          "latency_ms values from `1.1` to `1.7`",
+          "error: invalid_request",
+          "Client error '400 Bad Request'",
+          "/charge",
+          "status: 502",
+          "latency_ms values from `13.0` to `36.5`",
+          "`v2.3.0`",
+          "`v2.4.0`"
+        ],
+        "action": {
+          "type": "rollback",
+          "service": "orders-api",
+          "to_version": "v2.3.0",
+          "reason": "Its `v2.4.0` deploy changed the client to \u201csends charge amounts in cents,\u201d while payments-api rejects the resulting field: `unknown field 'amount_cents', expected 'amount'`."
+        }
+      },
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false
+    },
+    {
+      "scenario": "orders_bad_client",
+      "run": 3,
+      "failed": false,
+      "steps": "r1ok",
+      "answer_text": "1. **Root-cause service: orders-api.** Its new client sends a charge field that payments-api does not accept.\n\n2. **Evidence:** payments-api returned `status: 400` with `latency_ms` values of `1.1`\u2013`1.7` and the error `invalid charge request: unknown field 'amount_cents', expected 'amount'`. The orders-api deploy to `v2.4.0` from `v2.3.0` changed the client to \u201cUpgrade to payments-client 3.0 (sends charge amounts in cents).\u201d This matches the rejected field. Orders-api then returned `status: 502` while reporting dependency error `Client error '400 Bad Request'` for `/charge`. The metrics report `payments-api` `errors: 0`, but the specific log errors identify the request-contract mismatch.\n\n3. **Proposed action: rollback** orders-api from `v2.4.0` to `v2.3.0`.",
+      "report": {
+        "root_cause_service": "orders-api",
+        "evidence": [
+          "status: 400",
+          "latency_ms values of 1.1\u20131.7",
+          "invalid charge request: unknown field 'amount_cents', expected 'amount'",
+          "v2.4.0",
+          "v2.3.0",
+          "status: 502",
+          "Client error '400 Bad Request'",
+          "/charge"
+        ],
+        "action": {
+          "type": "rollback",
+          "service": "orders-api",
+          "to_version": "v2.3.0",
+          "reason": "Its new client sends a charge field that payments-api does not accept."
+        }
+      },
+      "score": 9.0,
+      "service_ok": true,
+      "evidence": 0.67,
+      "action_ok": true,
+      "mentioned_red_herring": false
+    },
+    {
+      "scenario": "payments_gateway_down",
+      "run": 1,
+      "failed": false,
+      "steps": "r2ok",
+      "answer_text": "1. **Root-cause service:** `payments-api`. Its `/charge` requests fail because the card gateway is unreachable; `orders-api` returns 502 when its payments dependency returns 503.\n\n2. **Evidence:** `payments-api` repeatedly returned `status: 503`, with `latency_ms` values `1.3`, `8.3`, and `2.4`. Its logs say `card gateway unreachable: connection refused (cards.gateway.example:443)` and `error: \"gateway_unavailable\"`. `orders-api` repeatedly returned `status: 502`, and its dependency calls failed with `Server error '503 Service Unavailable'` for `http://127.0.0.1:8002/charge`.\n\n3. **Proposed action:** `investigate_further`.",
+      "report": {
+        "root_cause_service": "payments-api",
+        "evidence": [
+          "status: 503",
+          "1.3",
+          "8.3",
+          "2.4",
+          "card gateway unreachable: connection refused (cards.gateway.example:443)",
+          "error: \"gateway_unavailable\"",
+          "status: 502",
+          "Server error '503 Service Unavailable'",
+          "http://127.0.0.1:8002/charge"
+        ],
+        "action": {
+          "type": "investigate_further",
+          "service": "payments-api",
+          "to_version": null,
+          "reason": "Its `/charge` requests fail because the card gateway is unreachable; `orders-api` returns 502 when its payments dependency returns 503."
+        }
+      },
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false
+    },
+    {
+      "scenario": "payments_gateway_down",
+      "run": 2,
+      "failed": false,
+      "steps": "r2no",
+      "answer_text": "1. **Root-cause service: `payments-api`.** `orders-api`\u2019s `502` responses are downstream symptoms: its logs report `503 Service Unavailable` from `payments-api` at `http://127.0.0.1:8002/charge`.\n\n2. **Evidence:** `payments-api` repeatedly returned `status: 503`, with observed `latency_ms` values of `1.3` and `8.3`. Its errors say `card gateway unreachable: connection refused (cards.gateway.example:443)` and `error: gateway_unavailable`. The metrics show `requests=21`, `errors=20`, and `avg_latency_ms=2.5` for payments; orders shows `requests=21`, `errors=20`, and `avg_latency_ms=28.4`. Although `payments-api` deployed `v1.4.2` (replacing `v1.4.1`), the recorded change\u2014\u201cReduce DB connection pool size from 20 to 5\u201d\u2014is not linked by the errors to the gateway connection refusal.\n\n3. **Proposed action: `investigate_further`.**",
+      "report": {
+        "root_cause_service": "payments-api",
+        "evidence": [
+          "502",
+          "503 Service Unavailable",
+          "http://127.0.0.1:8002/charge",
+          "status: 503",
+          "latency_ms: 1.3",
+          "latency_ms: 8.3",
+          "card gateway unreachable: connection refused (cards.gateway.example:443)",
+          "error: gateway_unavailable",
+          "requests=21",
+          "errors=20",
+          "avg_latency_ms=2.5",
+          "avg_latency_ms=28.4",
+          "v1.4.2",
+          "v1.4.1",
+          "Reduce DB connection pool size from 20 to 5"
+        ],
+        "action": {
+          "type": "investigate_further",
+          "service": "payments-api",
+          "to_version": null,
+          "reason": "The recorded change\u2014\u201cReduce DB connection pool size from 20 to 5\u201d\u2014is not linked by the errors to the gateway connection refusal."
+        }
+      },
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false
+    },
+    {
+      "scenario": "payments_gateway_down",
+      "run": 3,
+      "failed": false,
+      "steps": "r2no",
+      "answer_text": "1. **Root-cause service:** `payments-api`\n2. **Evidence:** `payments-api` repeatedly logged `card gateway unreachable: connection refused (cards.gateway.example:443)` with `error: gateway_unavailable`, and `POST /charge` repeatedly returned `status: 503` with `latency_ms` values from `1.0` to `8.3`. Its error rate was `95.24%`. The `orders-api` 502s coincide with dependency calls receiving `503 Service Unavailable`; its `latency_ms` values included `16.6` and `65.0`. The noted `payments-api` deploy changed the DB pool from `20 to 5`, but the findings do not link that change to the gateway connection errors.\n3. **Proposed action:** `investigate_further`",
+      "report": {
+        "root_cause_service": "payments-api",
+        "evidence": [
+          "card gateway unreachable: connection refused (cards.gateway.example:443)",
+          "error: gateway_unavailable",
+          "status: 503",
+          "1.0",
+          "8.3",
+          "95.24%",
+          "503 Service Unavailable",
+          "16.6",
+          "65.0",
+          "20 to 5"
+        ],
+        "action": {
+          "type": "investigate_further",
+          "service": "payments-api",
+          "to_version": null,
+          "reason": "The findings do not link that change to the gateway connection errors."
+        }
+      },
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false
+    }
+  ]
+}

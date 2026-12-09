@@ -1,0 +1,6 @@
+{
+  "id": "payments_gateway_down",
+  "service": "orders-api",
+  "severity": "high",
+  "summary": "orders-api: POST /orders returning 502 on every request"
+}

@@ -1,13 +1,15 @@
 import asyncio
 import os
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 
 from fake_services.common.telemetry import JsonLogger, Metrics, add_observability
 
 SERVICE = "payments-api"
 VERSION = os.getenv("SERVICE_VERSION", "v1.4.2")
-FAULT_MODE = os.getenv("FAULT_MODE", "none")  # none | slow | errors | disk_full | memory_leak
+FAULT_MODE = os.getenv(
+    "FAULT_MODE", "none"
+)  # none | slow | errors | disk_full | memory_leak | gateway_down
 DISK_USED_PERCENT = 97 if FAULT_MODE == "disk_full" else 41
 
 
@@ -39,7 +41,23 @@ def get_metrics():
 
 
 @app.post("/charge")
-async def charge():
+async def charge(request: Request):
+    body = await request.json() if await request.body() else {}
+    if body and "amount" not in body:  # a caller sent a request in a format we do not know
+        unknown = ", ".join(sorted(body))
+        logger.log(
+            "ERROR",
+            f"invalid charge request: unknown field '{unknown}', expected 'amount'",
+            error="invalid_request",
+        )
+        raise HTTPException(status_code=400, detail="invalid charge request")
+    if FAULT_MODE == "gateway_down":  # the external card gateway (not ours) is unreachable
+        logger.log(
+            "ERROR",
+            "card gateway unreachable: connection refused (cards.gateway.example:443)",
+            error="gateway_unavailable",
+        )
+        raise HTTPException(status_code=503, detail="card gateway unavailable")
     if FAULT_MODE == "slow":
         await asyncio.sleep(2.5)
     if FAULT_MODE == "errors":

@@ -8,7 +8,7 @@ from fake_services.common.telemetry import JsonLogger, Metrics, add_observabilit
 SERVICE = "orders-api"
 VERSION = os.getenv("SERVICE_VERSION", "v2.3.0")
 PAYMENTS_URL = os.getenv("PAYMENTS_URL", "http://127.0.0.1:8002")
-FAULT_MODE = os.getenv("FAULT_MODE", "none")  # none | bad_config
+FAULT_MODE = os.getenv("FAULT_MODE", "none")  # none | bad_config | bad_client
 
 logger = JsonLogger(SERVICE, VERSION)
 metrics = Metrics()
@@ -29,7 +29,9 @@ def get_metrics():
 @app.post("/orders")
 def create_order():
     try:
-        resp = httpx.post(f"{PAYMENTS_URL}/charge", timeout=1.5)
+        # bad_client: the new payments client sends cents under a field payments-api doesn't know
+        payload = {"amount_cents": 4999} if FAULT_MODE == "bad_client" else {"amount": 49.99}
+        resp = httpx.post(f"{PAYMENTS_URL}/charge", json=payload, timeout=1.5)
         resp.raise_for_status()
     except httpx.TimeoutException:
         logger.log("ERROR", "payments call timed out", dependency="payments-api")
