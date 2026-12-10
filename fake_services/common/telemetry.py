@@ -108,9 +108,14 @@ def setup_azure_monitor(
         resource=Resource.create({"service.name": service, "service.version": version}),
         logger_name="fake_services",  # JsonLogger lines -> App Insights traces
         enable_live_metrics=False,
+        # keep every request: by default the SDK keeps only ~5 spans per second (sampling)
+        sampling_ratio=1.0,
         instrumentation_options={"fastapi": {"enabled": False}},  # instrumented below instead
     )
-    FastAPIInstrumentor.instrument_app(app, excluded_urls="health,metrics")  # requests
+    # requests; exclude_spans: no extra "http send/receive" rows inside every request (noise, cost)
+    FastAPIInstrumentor.instrument_app(
+        app, excluded_urls="health,metrics", exclude_spans=["receive", "send"]
+    )
     HTTPXClientInstrumentor().instrument()  # orders -> payments calls become dependencies
     meter = otel_metrics.get_meter(service)
     for name, read in gauges.items():

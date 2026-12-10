@@ -24,10 +24,11 @@ LOGS = """traces
 | top {limit} by timestamp desc
 | project timestamp, severityLevel, message, application_Version, customDimensions"""
 
+# sum(itemCount), not count(): right even when an app samples (one row = itemCount requests)
 REQUESTS = """requests
 | where cloud_RoleName == '{service}'
-| summarize requests = count(),
-            errors = countif(toint(resultCode) >= 500),
+| summarize requests = sum(itemCount),
+            errors = sumif(itemCount, toint(resultCode) >= 500),
             avg_latency_ms = round(avg(duration), 1),
             version = take_any(application_Version)"""
 
@@ -35,16 +36,17 @@ GAUGES = """customMetrics
 | where cloud_RoleName == '{service}'
 | summarize arg_max(timestamp, value), peak = max(value) by name"""
 
-RunQuery = Callable[[str], list[dict]]  # KQL text -> rows as dicts
+RunQuery = Callable[[str], list[dict]]  # KQL text -> rows as dicts (window fixed)
+RunWindowQuery = Callable[[str, datetime, datetime], list[dict]]  # KQL, start, end -> rows
 
 
-def make_query_runner(credential, resource_id: str, start: datetime, end: datetime) -> RunQuery:
-    """The only Azure-specific part: run KQL on one App Insights resource for one time window."""
+def make_kql_client(credential, resource_id: str) -> RunWindowQuery:
+    """The only Azure-specific part: run KQL on one App Insights resource, any time window."""
     from azure.monitor.query import LogsQueryClient, LogsQueryStatus
 
     client = LogsQueryClient(credential)
 
-    def run(query: str) -> list[dict]:
+    def run(query: str, start: datetime, end: datetime) -> list[dict]:
         result = client.query_resource(resource_id, query, timespan=(start, end))
         if result.status != LogsQueryStatus.SUCCESS:  # partial or failed: do not guess
             raise RuntimeError(f"App Insights query failed: {result.partial_error}")
@@ -52,6 +54,12 @@ def make_query_runner(credential, resource_id: str, start: datetime, end: dateti
         return [dict(zip(table.columns, row, strict=True)) for row in table.rows]
 
     return run
+
+
+def make_query_runner(credential, resource_id: str, start: datetime, end: datetime) -> RunQuery:
+    """Same client, one fixed window: what an investigation of one incident needs."""
+    kql = make_kql_client(credential, resource_id)
+    return lambda query: kql(query, start, end)
 
 
 def as_dict(value) -> dict:

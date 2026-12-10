@@ -1,4 +1,7 @@
+from datetime import datetime
 from typing import Protocol
+
+from app.domain.problems import Problem
 
 
 class TelemetryReader(Protocol):
@@ -15,6 +18,12 @@ class RunbookSearch(Protocol):
     """Find runbooks relevant to a problem description. Read-only."""
 
     def search(self, query: str, k: int = 2) -> list[dict]: ...
+
+
+class ProblemSource(Protocol):
+    """What is failing in a time window, grouped (R2a). Read-only. Feeds triage, not the LLM."""
+
+    def find_problems(self, start: datetime, end: datetime) -> list[Problem]: ...
 
 
 class ActionExecutor(Protocol):
