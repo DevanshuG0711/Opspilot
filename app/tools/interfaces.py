@@ -15,3 +15,14 @@ class RunbookSearch(Protocol):
     """Find runbooks relevant to a problem description. Read-only."""
 
     def search(self, query: str, k: int = 2) -> list[dict]: ...
+
+
+class ActionExecutor(Protocol):
+    """WRITE access: carries out an approved action. Never given to an LLM as a tool.
+
+    Only the graph's execute step holds one, and it runs only after a human approved.
+    """
+
+    def execute(self, action: dict, key: str) -> dict: ...  # key: at most once per key
+
+    def verify(self) -> dict: ...  # after acting: did it help? {"ok": bool, "detail": str}

@@ -7,20 +7,24 @@ START --Send x3--> specialist ---> synthesize ---> critic --approved / round cap
                                                        END <--no_action / blocked--+
                                                         ^                         needs_approval
                                                         +------- human_approval <-----+
+                                                        +-- execute_action <- approved
 finalize (optional) turns the last answer into a structured report (app/domain/actions.py).
 safety_gate (optional, needs finalize) checks the report's action with plain-code rules.
 human_approval (optional, needs the gate and a checkpointer) pauses the graph with interrupt()
 until a person resumes it with Command(resume={"approved": ..., "by": ...}).
+execute_action (optional, needs human_approval) runs only after an explicit, signed yes.
 """
 
 import operator
 from collections.abc import Callable
 from typing import Annotated, NotRequired, TypedDict
 
+from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Send, interrupt
 
 from app.agents.approval import Approval, approval_request, parse_approval
+from app.agents.execution import Execution
 from app.agents.safety_gate import Gate, GateDecision
 
 SPECIALISTS = ("logs", "metrics", "deploys")
@@ -54,6 +58,7 @@ class InvestigationState(TypedDict):
     report: NotRequired[dict]  # IncidentReport as a plain dict, set by finalize
     decision: NotRequired[GateDecision]  # set by safety_gate: no_action | needs_approval | blocked
     approval: NotRequired[Approval]  # set by human_approval when a person answers
+    execution: NotRequired[Execution]  # set by execute_action: what was done, did it help
 
 
 class SpecialistInput(TypedDict):
@@ -69,6 +74,7 @@ RunSpecialist = Callable[[str, str, str], str]  # (name, alert, question) -> sum
 Synthesize = Callable[[str, list[Finding], str], str]  # (alert, findings, feedback) -> answer
 Critique = Callable[[str, list[Finding], str], Verdict]  # (alert, findings, answer) -> verdict
 Finalize = Callable[[str], dict]  # (answer) -> IncidentReport as a dict
+Execute = Callable[[dict, str], Execution]  # (action, idempotency key) -> what happened
 
 
 def build_supervisor(
@@ -80,11 +86,14 @@ def build_supervisor(
     finalize: Finalize | None = None,
     gate: Gate | None = None,
     human_approval: bool = False,
+    execute: Execute | None = None,
 ):
     if gate and not finalize:
         raise ValueError("the safety gate checks the structured report: pass finalize too")
     if human_approval and not gate:
         raise ValueError("only actions that passed the safety gate go to a human: pass gate too")
+    if execute and not human_approval:
+        raise ValueError("nothing is executed without a human's approval: set human_approval")
     done = "finalize" if finalize else END  # where the graph goes once the answer is final
 
     def send(specialist: str, alert: str, question: str = "") -> Send:
@@ -124,6 +133,17 @@ def build_supervisor(
         answer = interrupt(approval_request(state))
         return {"approval": parse_approval(answer)}
 
+    def after_approval(state: InvestigationState) -> str:
+        return "execute_action" if state["approval"]["approved"] else END
+
+    def execute_node(state: InvestigationState, config: RunnableConfig) -> dict:
+        if state.get("approval", {}).get("approved") is not True:  # belt and braces
+            skipped = {"status": "skipped", "detail": "not approved", "verified": None}
+            return {"execution": {**skipped, "verification": ""}}
+        # One investigation = one thread = at most one execution of its action.
+        key = config["configurable"]["thread_id"]
+        return {"execution": execute(state["report"]["action"], key)}
+
     def after_critic(state: InvestigationState):
         verdict = state["verdict"]
         if verdict["approved"] or state["rounds"] >= max_rounds:
@@ -146,7 +166,14 @@ def build_supervisor(
             if human_approval:
                 graph.add_node("human_approval", approval_node)
                 graph.add_conditional_edges("safety_gate", after_gate, ["human_approval", END])
-                graph.add_edge("human_approval", END)  # Step 4: executor goes here
+                if execute:
+                    graph.add_node("execute_action", execute_node)
+                    graph.add_conditional_edges(
+                        "human_approval", after_approval, ["execute_action", END]
+                    )
+                    graph.add_edge("execute_action", END)
+                else:
+                    graph.add_edge("human_approval", END)
             else:
                 graph.add_edge("safety_gate", END)
         else:

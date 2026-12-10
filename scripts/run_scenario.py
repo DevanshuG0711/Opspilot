@@ -6,7 +6,9 @@ Usage:
     python scripts/run_scenario.py <scenario> --critic   -> multi + critic review loop
     add --no-db to skip Postgres checkpointing (e.g. on the office network)
     add --later (needs Postgres) to leave a write action paused; approve it with
-        python scripts/approve.py <thread_id> approve|reject --by NAME
+        python scripts/approve.py <thread_id> approve|reject --by NAME [--execute]
+    add --execute to carry out an approved action on the local platform (multi/critic only):
+        first: python scripts/local_platform.py up <scenario>
 """
 
 import json
@@ -17,10 +19,12 @@ from pathlib import Path
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
 
+from app.adapters.executor.local import LocalExecutor, LocalPlatform
 from app.adapters.llm.factory import build_chat_model
 from app.adapters.runbooks.factory import build_runbook_search
 from app.adapters.telemetry.local import KNOWN_SERVICES, LocalTelemetry
 from app.agents.critic import make_critic
+from app.agents.execution import make_execute
 from app.agents.prompts import INVESTIGATOR_PROMPT
 from app.agents.reporter import make_reporter
 from app.agents.safety_gate import make_gate
@@ -40,6 +44,16 @@ mode = "critic" if critic else "multi" if multi else "single"
 name = args[0] if args else "bad_deploy"
 folder = Path("data/scenarios") / name
 alert = (folder / "alert.json").read_text(encoding="utf-8")
+
+execute = None
+if "--execute" in sys.argv:
+    platform = LocalPlatform()
+    running = platform.status()["scenario"]
+    if running != name:  # acting on services that show a different incident would be wrong
+        sys.exit(
+            f"local platform runs {running!r}: first python scripts/local_platform.py up {name}"
+        )
+    execute = make_execute(LocalExecutor(platform))
 
 settings = get_settings()
 model = build_chat_model(settings)
@@ -96,17 +110,23 @@ with open_checkpointer(db_url) as checkpointer:
             finalize=make_reporter(model),
             gate=make_gate(KNOWN_SERVICES, telemetry),
             human_approval=True,
+            execute=execute,
         )
         result = graph.invoke({"alert": alert, "findings": []}, config=config)
         print_investigation(result)
         if "__interrupt__" in result:  # paused at human_approval, state already saved
             if "--later" in sys.argv and use_db:
-                print(f"\nPAUSED. Resume: python scripts/approve.py {thread_id} approve --by NAME")
+                flag = " --execute" if execute else ""
+                print(
+                    f"\nPAUSED. Resume: python scripts/approve.py {thread_id} approve --by NAME{flag}"
+                )
             else:
                 answer = ask_human(result["__interrupt__"][0].value)
                 result = graph.invoke(Command(resume=answer), config=config)
         if "approval" in result:
             print("APPROVAL", json.dumps(result["approval"]))
+        if "execution" in result:
+            print("EXECUTION", json.dumps(result["execution"]))
     else:
         agent = build_agent(
             model, telemetry_tools + runbook_tools, max_steps=10, checkpointer=checkpointer

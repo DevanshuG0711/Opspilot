@@ -1,0 +1,12 @@
+{
+  "payments-api": {
+    "version": "v1.4.2",
+    "fault": "gateway_down",
+    "fault_in_version": null
+  },
+  "orders-api": {
+    "version": "v2.3.0",
+    "fault": "none",
+    "fault_in_version": null
+  }
+}

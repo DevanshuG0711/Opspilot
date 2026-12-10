@@ -4,6 +4,7 @@ Usage:
     python scripts/approve.py <thread_id>                                   -> show the request
     python scripts/approve.py <thread_id> approve --by NAME [--comment TEXT]
     python scripts/approve.py <thread_id> reject  --by NAME [--comment TEXT]
+    add --execute to carry out an approved action on the local platform (as run_scenario did)
 
 Resuming only re-runs the paused human_approval node: the investigation is not redone,
 so the graph is rebuilt with placeholder functions that must never be called.
@@ -15,6 +16,8 @@ import sys
 
 from langgraph.types import Command
 
+from app.adapters.executor.local import LocalExecutor, LocalPlatform
+from app.agents.execution import make_execute
 from app.agents.supervisor import build_supervisor
 from app.core.config import get_settings
 from app.persistence.checkpointer import open_checkpointer
@@ -24,6 +27,7 @@ parser.add_argument("thread_id")
 parser.add_argument("decision", nargs="?", choices=["approve", "reject"])
 parser.add_argument("--by", default="")
 parser.add_argument("--comment", default="")
+parser.add_argument("--execute", action="store_true")
 args = parser.parse_args()
 
 settings = get_settings()
@@ -45,6 +49,7 @@ with open_checkpointer(settings.database_url.get_secret_value()) as saver:
         finalize=not_on_resume,
         gate=not_on_resume,
         human_approval=True,
+        execute=make_execute(LocalExecutor(LocalPlatform())) if args.execute else None,
     )
     state = graph.get_state(config)
     if state.next != ("human_approval",):
@@ -60,3 +65,5 @@ with open_checkpointer(settings.database_url.get_secret_value()) as saver:
     answer = {"approved": args.decision == "approve", "by": args.by, "comment": args.comment}
     result = graph.invoke(Command(resume=answer), config)
     print("APPROVAL", json.dumps(result["approval"]))
+    if "execution" in result:
+        print("EXECUTION", json.dumps(result["execution"]))

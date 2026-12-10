@@ -1,5 +1,6 @@
 import asyncio
 import os
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 
@@ -10,11 +11,19 @@ VERSION = os.getenv("SERVICE_VERSION", "v1.4.2")
 FAULT_MODE = os.getenv(
     "FAULT_MODE", "none"
 )  # none | slow | errors | disk_full | memory_leak | gateway_down
-DISK_USED_PERCENT = 97 if FAULT_MODE == "disk_full" else 41
+# The local platform keeps disk usage in a file, so it survives restarts like a real disk.
+DISK_FILE = os.getenv("DISK_FILE", "")
+OOM_AT_PERCENT = 95
+
+
+def disk_used_percent() -> int:
+    if DISK_FILE and Path(DISK_FILE).exists():
+        return int(Path(DISK_FILE).read_text(encoding="utf-8").strip())
+    return 97 if FAULT_MODE == "disk_full" else 41
 
 
 def memory_used_percent() -> int:
-    """Normal: flat. memory_leak: climbs with every request until it hits the ceiling."""
+    """Normal: flat. memory_leak: climbs with every request since start (a restart resets it)."""
     return min(99, 85 + metrics.requests) if FAULT_MODE == "memory_leak" else 38
 
 
@@ -34,7 +43,7 @@ def get_metrics():
     return {
         "service": SERVICE,
         "version": VERSION,
-        "disk_used_percent": DISK_USED_PERCENT,
+        "disk_used_percent": disk_used_percent(),
         "memory_used_percent": memory_used_percent(),
         **metrics.snapshot(),
     }
@@ -63,18 +72,20 @@ async def charge(request: Request):
     if FAULT_MODE == "errors":
         logger.log("ERROR", "database connection pool exhausted", error="db_pool_exhausted")
         raise HTTPException(status_code=500, detail="internal error")
-    if FAULT_MODE == "disk_full":
+    disk = disk_used_percent()
+    if disk >= 95:
         logger.log(
             "ERROR",
             "cannot write receipt: no space left on device",
             error="disk_full",
-            disk_used_percent=DISK_USED_PERCENT,
+            disk_used_percent=disk,
         )
         raise HTTPException(status_code=500, detail="internal error")
     if FAULT_MODE == "memory_leak":
         used = memory_used_percent()
         logger.log("WARN", "high memory usage", memory_used_percent=used)
-        if metrics.requests % 3 == 2:  # roughly every third request the worker dies
+        # once memory is nearly full, roughly every third request the worker dies
+        if used >= OOM_AT_PERCENT and metrics.requests % 3 == 2:
             logger.log(
                 "ERROR",
                 "worker ran out of memory and was restarted",

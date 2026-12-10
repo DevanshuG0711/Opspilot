@@ -52,6 +52,9 @@ with open_checkpointer(settings.database_url.get_secret_value()) as saver:
             if values.get("approval"):
                 ok = values["approval"]
                 action += f" approved={ok['approved']} by={ok['by'] or '-'}"
+            if values.get("execution"):
+                ran = values["execution"]
+                action += f" executed={ran['status']} verified={ran['verified']}"
             print(f"step {step:>2}  {source:6} findings={names}  answer={done}{review}{action}")
         else:  # single-agent thread
             messages = values.get("messages", [])
