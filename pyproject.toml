@@ -21,6 +21,8 @@ dependencies = [
     "azure-monitor-opentelemetry",  # fake services -> App Insights (R1a)
     "opentelemetry-instrumentation-fastapi",
     "opentelemetry-instrumentation-httpx",
+    "azure-monitor-query",  # OpsPilot reads App Insights with KQL (R1b)
+    "azure-identity",  # az login locally, Managed Identity on Azure
 ]
 
 [project.optional-dependencies]

@@ -86,7 +86,8 @@ class LocalPlatform:
         for service, (_, port) in APPS.items():
             if health(port):
                 raise RuntimeError(f"port {port} is already in use: stop that {service} first")
-        state = {"scenario": scenario, "services": {}, "executed": {}}
+        started = datetime.now(UTC).isoformat()  # live investigations look from here on
+        state = {"scenario": scenario, "started_at": started, "services": {}, "executed": {}}
         self.root.mkdir(parents=True, exist_ok=True)
         for service in APPS:
             spec = {"fault": "none", "fault_in_version": None, **specs[service]}
@@ -185,6 +186,7 @@ class LocalPlatform:
         services = state.get("services", {})
         return {
             "scenario": state.get("scenario"),
+            "started_at": state.get("started_at"),
             "services": {
                 name: {
                     "running": bool(health(APPS[name][1])),

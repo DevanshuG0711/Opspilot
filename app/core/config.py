@@ -20,6 +20,11 @@ class Settings(BaseSettings):
     database_url: SecretStr | None = None  # holds the DB password, so keep it secret
     # Fake services send telemetry here (R1a). Not a password, but it lets anyone write data in.
     applicationinsights_connection_string: SecretStr | None = None
+    # OpsPilot reads App Insights with KQL (R1b): App Insights > JSON View > Resource ID.
+    # Not a secret: access is controlled by Entra ID roles (your sign-in / Managed Identity).
+    appinsights_resource_id: str | None = None
+    # Only if browser sign-in picks the wrong directory: Entra ID > Overview > Tenant ID.
+    azure_tenant_id: str | None = None
 
 
 def get_settings() -> Settings:

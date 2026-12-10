@@ -1,0 +1,131 @@
+"""Reads telemetry from Azure App Insights with KQL (R1b). Same interface as LocalTelemetry,
+so the agents do not change: they cannot tell files from the cloud.
+
+Logs come from `traces`, metrics from `requests` + `customMetrics`. App Insights does not know
+about deploys, so deploy history still comes from a file (R4: Container Apps revisions).
+"""
+
+import json
+import re
+from collections.abc import Callable
+from datetime import datetime
+from pathlib import Path
+
+from app.adapters.telemetry.local import KNOWN_SERVICES
+
+# Belt and braces before a name goes into KQL: on the allowlist AND plain characters only.
+SAFE_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
+LEVELS = {0: "DEBUG", 1: "INFO", 2: "WARN", 3: "ERROR", 4: "CRITICAL"}
+NOISE_PREFIXES = ("code.", "_MS.")  # attributes the exporter adds; not part of our log line
+NOISE_FIELDS = {"logger_name"}
+
+LOGS = """traces
+| where cloud_RoleName == '{service}'
+| top {limit} by timestamp desc
+| project timestamp, severityLevel, message, application_Version, customDimensions"""
+
+REQUESTS = """requests
+| where cloud_RoleName == '{service}'
+| summarize requests = count(),
+            errors = countif(toint(resultCode) >= 500),
+            avg_latency_ms = round(avg(duration), 1),
+            version = take_any(application_Version)"""
+
+GAUGES = """customMetrics
+| where cloud_RoleName == '{service}'
+| summarize arg_max(timestamp, value), peak = max(value) by name"""
+
+RunQuery = Callable[[str], list[dict]]  # KQL text -> rows as dicts
+
+
+def make_query_runner(credential, resource_id: str, start: datetime, end: datetime) -> RunQuery:
+    """The only Azure-specific part: run KQL on one App Insights resource for one time window."""
+    from azure.monitor.query import LogsQueryClient, LogsQueryStatus
+
+    client = LogsQueryClient(credential)
+
+    def run(query: str) -> list[dict]:
+        result = client.query_resource(resource_id, query, timespan=(start, end))
+        if result.status != LogsQueryStatus.SUCCESS:  # partial or failed: do not guess
+            raise RuntimeError(f"App Insights query failed: {result.partial_error}")
+        table = result.tables[0]
+        return [dict(zip(table.columns, row, strict=True)) for row in table.rows]
+
+    return run
+
+
+def as_dict(value) -> dict:
+    if isinstance(value, dict):
+        return value
+    return json.loads(value) if value else {}
+
+
+class AppInsightsTelemetry:
+    """TelemetryReader backed by App Insights. Read-only: it only ever runs KQL queries."""
+
+    def __init__(self, run_query: RunQuery, deploys_file: Path, window: str = ""):
+        self.run_query = run_query
+        self.deploys_file = Path(deploys_file)
+        self.window = window  # shown to the agent, e.g. "2026-12-10 08:00 to 08:30 UTC"
+
+    def _check(self, service: str) -> None:
+        if service not in KNOWN_SERVICES or not SAFE_NAME.match(service):
+            raise ValueError(f"unknown service '{service}'. Known: {sorted(KNOWN_SERVICES)}")
+
+    def get_logs(self, service: str, limit: int = 30) -> list[dict]:
+        self._check(service)
+        rows = self.run_query(LOGS.format(service=service, limit=int(limit)))
+        lines = []
+        for r in reversed(rows):  # oldest first, like a log file
+            fields = {
+                k: v for k, v in as_dict(r["customDimensions"]).items()
+                if not k.startswith(NOISE_PREFIXES) and k not in NOISE_FIELDS
+            }  # fmt: skip
+            lines.append(
+                {
+                    "ts": str(r["timestamp"]),
+                    "level": LEVELS.get(r["severityLevel"], str(r["severityLevel"])),
+                    "service": service,
+                    "version": r["application_Version"],
+                    "message": r["message"],
+                    **fields,
+                }
+            )
+        return lines
+
+    def get_metrics(self, service: str) -> dict:
+        self._check(service)
+        totals = (self.run_query(REQUESTS.format(service=service)) or [{}])[0]
+        snapshot = {
+            "service": service,
+            "version": totals.get("version"),
+            "window": self.window,
+            "requests": totals.get("requests", 0),
+            "errors": totals.get("errors", 0),
+            "avg_latency_ms": totals.get("avg_latency_ms"),
+        }
+        for g in self.run_query(GAUGES.format(service=service)):
+            if g["name"].startswith("_"):  # exporter-internal metrics, e.g. _APPRESOURCEPREVIEW_
+                continue
+            snapshot[g["name"]] = g["value"]  # latest value
+            snapshot[f"{g['name']}_peak"] = g["peak"]  # highest value in the window
+        return snapshot
+
+    def get_deploys(self, service: str) -> list[dict]:
+        self._check(service)
+        lines = self.deploys_file.read_text(encoding="utf-8").splitlines()
+        return [d for d in map(json.loads, filter(str.strip, lines)) if d["service"] == service]
+
+
+def build_appinsights_telemetry(
+    settings, deploys_file: Path, start: datetime, end: datetime
+) -> AppInsightsTelemetry:
+    """Wire the real thing: browser sign-in once, then a cached login (app/adapters/azure_auth.py).
+    No keys involved."""
+    if not settings.appinsights_resource_id:
+        raise RuntimeError("APPINSIGHTS_RESOURCE_ID is missing in .env")
+    from app.adapters.azure_auth import build_credential
+
+    credential = build_credential(settings.azure_tenant_id)
+    run = make_query_runner(credential, settings.appinsights_resource_id, start, end)
+    return AppInsightsTelemetry(run, deploys_file, f"{start:%Y-%m-%d %H:%M} to {end:%H:%M} UTC")
