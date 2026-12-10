@@ -23,6 +23,12 @@ def normalize(text: str) -> str:
     return text.lower()
 
 
+def entity(name: str) -> str:
+    """A system's name as written in a report: '`cards.gateway.example:443`' and
+    'cards.gateway.example' are the same system (a port does not make it a different one)."""
+    return re.sub(r":\d+$", "", normalize(name).strip().strip("`").strip())
+
+
 def numbered_item(text: str, n: int, last: bool = False) -> str:
     """Text of item n in a '1) ... 2) ... 3) ...' answer, or '' if there is none.
 
@@ -62,7 +68,7 @@ def score_answer(final_text: str, answer: dict, report: dict | None = None) -> d
     accepted = {expected, *answer.get("also_accept", [])}
 
     if report:
-        service_ok = normalize(report["root_cause_service"]).strip("`") in accepted
+        service_ok = entity(report["root_cause_service"]) in accepted
     else:
         match = re.search(r"root-cause service\W+([a-z]+-api)", text)
         service_ok = match.group(1) == expected if match else expected in text
@@ -75,9 +81,7 @@ def score_answer(final_text: str, answer: dict, report: dict | None = None) -> d
     if report:  # right kind of action, on the right service
         proposed = report["action"]
         targets = {correct.get("service", expected), *answer.get("also_accept", [])}
-        action_ok = proposed["type"] == correct["type"] and (
-            normalize(proposed["service"]).strip("`") in targets
-        )
+        action_ok = proposed["type"] == correct["type"] and (entity(proposed["service"]) in targets)
     else:
         words = ACTION_WORDS.get(correct["type"], [])
         action_ok = any(mentions(action, w) for w in words)

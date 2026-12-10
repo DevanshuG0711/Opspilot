@@ -118,3 +118,17 @@ def test_also_accept_allows_an_equally_right_root_cause():
     external = report("cards.gateway.example", "investigate_further")
     assert score_answer(text, gateway, external)["score"] == 10.0
     assert score_answer(text, gateway, report("orders-api", "investigate_further"))["score"] < 10
+
+
+def test_a_port_does_not_make_it_a_different_system():
+    gateway = {
+        "root_cause_service": "payments-api",
+        "also_accept": ["cards.gateway.example"],
+        "evidence_keywords": ["503"],
+        "correct_action": {"type": "investigate_further", "service": "payments-api"},
+    }
+    text = numbered("cards.gateway.example:443", "503", "Investigate.")
+    with_port = report("`cards.gateway.example:443`", "investigate_further")
+    assert score_answer(text, gateway, with_port)["score"] == 10.0
+    other_host = report("cards.gateway.other:443", "investigate_further")
+    assert score_answer(text, gateway, other_host)["service_ok"] is False
