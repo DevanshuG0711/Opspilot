@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     cosmos_database: str = "opspilot"
     azure_openai_embedding_deployment: str | None = None
     database_url: SecretStr | None = None  # holds the DB password, so keep it secret
+    # Fake services send telemetry here (R1a). Not a password, but it lets anyone write data in.
+    applicationinsights_connection_string: SecretStr | None = None
 
 
 def get_settings() -> Settings:

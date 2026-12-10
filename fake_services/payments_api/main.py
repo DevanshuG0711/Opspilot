@@ -4,7 +4,12 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 
-from fake_services.common.telemetry import JsonLogger, Metrics, add_observability
+from fake_services.common.telemetry import (
+    JsonLogger,
+    Metrics,
+    add_observability,
+    setup_azure_monitor,
+)
 
 SERVICE = "payments-api"
 VERSION = os.getenv("SERVICE_VERSION", "v1.4.2")
@@ -31,6 +36,12 @@ logger = JsonLogger(SERVICE, VERSION)
 metrics = Metrics()
 app = FastAPI(title=SERVICE)
 add_observability(app, logger, metrics)
+setup_azure_monitor(
+    app,
+    SERVICE,
+    VERSION,
+    gauges={"memory_used_percent": memory_used_percent, "disk_used_percent": disk_used_percent},
+)
 
 
 @app.get("/health")

@@ -13,8 +13,9 @@ from collections import Counter
 from pathlib import Path
 
 from app.adapters.executor.local import LocalPlatform
+from app.core.config import get_settings
 
-platform = LocalPlatform()
+platform = LocalPlatform.from_settings(get_settings())
 command = sys.argv[1] if len(sys.argv) > 1 else "status"
 
 if command == "up":
@@ -24,6 +25,7 @@ if command == "up":
     if not spec_file.exists():
         sys.exit(f"no {spec_file}")
     platform.up(sys.argv[2], json.loads(spec_file.read_text(encoding="utf-8")))
+    print("App Insights:", "on" if platform.env else "off (no connection string in .env)")
     print(json.dumps(platform.status(), indent=2))
 elif command == "down":
     platform.down()

@@ -49,7 +49,9 @@ with open_checkpointer(settings.database_url.get_secret_value()) as saver:
         finalize=not_on_resume,
         gate=not_on_resume,
         human_approval=True,
-        execute=make_execute(LocalExecutor(LocalPlatform())) if args.execute else None,
+        execute=make_execute(LocalExecutor(LocalPlatform.from_settings(settings)))
+        if args.execute
+        else None,
     )
     state = graph.get_state(config)
     if state.next != ("human_approval",):

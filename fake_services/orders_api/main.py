@@ -3,7 +3,12 @@ import os
 import httpx
 from fastapi import FastAPI, HTTPException
 
-from fake_services.common.telemetry import JsonLogger, Metrics, add_observability
+from fake_services.common.telemetry import (
+    JsonLogger,
+    Metrics,
+    add_observability,
+    setup_azure_monitor,
+)
 
 SERVICE = "orders-api"
 VERSION = os.getenv("SERVICE_VERSION", "v2.3.0")
@@ -14,6 +19,7 @@ logger = JsonLogger(SERVICE, VERSION)
 metrics = Metrics()
 app = FastAPI(title=SERVICE)
 add_observability(app, logger, metrics)
+setup_azure_monitor(app, SERVICE, VERSION, gauges={})
 
 
 @app.get("/health")

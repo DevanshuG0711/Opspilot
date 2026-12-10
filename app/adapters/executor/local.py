@@ -24,6 +24,13 @@ APPS = {  # payments first: orders calls it
 }
 HEALTHY_DISK, FULL_DISK = 41, 97
 WRITE_ACTIONS = {"restart", "rollback", "free_disk_space"}
+# Send telemetry every 1-10 s instead of 5-60 s: stop() kills processes hard, so whatever is
+# still waiting in the batch is lost.
+FAST_EXPORT = {
+    "OTEL_BSP_SCHEDULE_DELAY": "1000",  # spans (requests, dependencies), ms
+    "OTEL_BLRP_SCHEDULE_DELAY": "1000",  # log records, ms
+    "OTEL_METRIC_EXPORT_INTERVAL": "10000",  # metrics, ms
+}
 
 
 def active_fault(spec: dict) -> str:
@@ -43,9 +50,20 @@ def health(port: int) -> dict | None:
 
 
 class LocalPlatform:
-    def __init__(self, root: Path = ROOT):
+    def __init__(self, root: Path = ROOT, env: dict | None = None):
         self.root = Path(root)
         self.state_file = self.root / "state.json"
+        self.env = env or {}  # extra environment for every service process
+
+    @classmethod
+    def from_settings(cls, settings) -> "LocalPlatform":
+        """With an App Insights connection string, the services also send telemetry there."""
+        secret = settings.applicationinsights_connection_string
+        if not secret:
+            return cls()  # telemetry stays in the local log files only
+        return cls(
+            env={"APPLICATIONINSIGHTS_CONNECTION_STRING": secret.get_secret_value(), **FAST_EXPORT}
+        )
 
     # --- state (what should be running) ---
 
@@ -85,6 +103,7 @@ class LocalPlatform:
         app, port = APPS[service]
         env = {
             **os.environ,
+            **self.env,
             "FAULT_MODE": active_fault(spec),
             "SERVICE_VERSION": spec["version"],
             "LOG_DIR": str(self.root),

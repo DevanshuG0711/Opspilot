@@ -47,7 +47,7 @@ alert = (folder / "alert.json").read_text(encoding="utf-8")
 
 execute = None
 if "--execute" in sys.argv:
-    platform = LocalPlatform()
+    platform = LocalPlatform.from_settings(get_settings())
     running = platform.status()["scenario"]
     if running != name:  # acting on services that show a different incident would be wrong
         sys.exit(

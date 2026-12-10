@@ -18,6 +18,9 @@ dependencies = [
     "azure-cosmos",
     "langgraph-checkpoint-postgres",
     "psycopg[binary,pool]",
+    "azure-monitor-opentelemetry",  # fake services -> App Insights (R1a)
+    "opentelemetry-instrumentation-fastapi",
+    "opentelemetry-instrumentation-httpx",
 ]
 
 [project.optional-dependencies]
