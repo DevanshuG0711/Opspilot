@@ -5,12 +5,17 @@ Usage:
     python scripts/run_scenario.py <scenario> --multi    -> supervisor + 3 parallel specialists
     python scripts/run_scenario.py <scenario> --critic   -> multi + critic review loop
     add --no-db to skip Postgres checkpointing (e.g. on the office network)
+    add --later (needs Postgres) to leave a write action paused; approve it with
+        python scripts/approve.py <thread_id> approve|reject --by NAME
 """
 
 import json
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
+
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.types import Command
 
 from app.adapters.llm.factory import build_chat_model
 from app.adapters.runbooks.factory import build_runbook_search
@@ -50,7 +55,37 @@ config = {"configurable": {"thread_id": thread_id}}
 use_db = settings.database_url and "--no-db" not in sys.argv  # office network blocks 5432
 db_url = settings.database_url.get_secret_value() if use_db else None
 
+
+def print_investigation(result: dict) -> None:
+    for f in result["findings"]:
+        asked = f" (follow-up: {f['question']})" if f.get("question") else ""
+        print(f"\n== {f['specialist']}{asked} ==\n{f['summary']}")
+    if "verdict" in result:
+        v = result["verdict"]
+        print(f"\nCRITIC rounds={result['rounds']} approved={v['approved']}")
+        if v["feedback"]:
+            print("last feedback:", v["feedback"])
+    print("\nFINAL", result["answer"])
+    print("\nREPORT", json.dumps(result["report"], indent=2))
+    print("GATE  ", result["decision"]["status"], "; ".join(result["decision"]["reasons"]))
+
+
+def ask_human(request: dict) -> dict:
+    """The approver's side: read the proposed action, answer yes/no with a name."""
+    action = request["action"]
+    target = f" to {action['to_version']}" if action["to_version"] else ""
+    print(f"\nAPPROVAL NEEDED: {action['type']} {action['service']}{target}")
+    print("reason:", action["reason"], "| critic approved:", request["critic_approved"])
+    approved = input("Approve? [y/N] ").strip().lower() == "y"  # anything else = no
+    by = input("Your name: ").strip()
+    comment = input("Comment (optional): ").strip()
+    return {"approved": approved, "by": by, "comment": comment}
+
+
 with open_checkpointer(db_url) as checkpointer:
+    if multi and checkpointer is None:  # interrupt() needs somewhere to keep the paused graph
+        checkpointer = InMemorySaver()
+        print("no database: approve now; a paused run would be lost when this script exits")
     print("checkpointer:", type(checkpointer).__name__, "| thread:", thread_id)
     if multi:
         graph = build_supervisor(
@@ -60,8 +95,18 @@ with open_checkpointer(db_url) as checkpointer:
             checkpointer=checkpointer,
             finalize=make_reporter(model),
             gate=make_gate(KNOWN_SERVICES, telemetry),
+            human_approval=True,
         )
         result = graph.invoke({"alert": alert, "findings": []}, config=config)
+        print_investigation(result)
+        if "__interrupt__" in result:  # paused at human_approval, state already saved
+            if "--later" in sys.argv and use_db:
+                print(f"\nPAUSED. Resume: python scripts/approve.py {thread_id} approve --by NAME")
+            else:
+                answer = ask_human(result["__interrupt__"][0].value)
+                result = graph.invoke(Command(resume=answer), config=config)
+        if "approval" in result:
+            print("APPROVAL", json.dumps(result["approval"]))
     else:
         agent = build_agent(
             model, telemetry_tools + runbook_tools, max_steps=10, checkpointer=checkpointer
@@ -77,17 +122,6 @@ with open_checkpointer(db_url) as checkpointer:
     saved = len(list(checkpointer.list(main_graph))) if checkpointer else 0
 
 if multi:
-    for f in result["findings"]:
-        asked = f" (follow-up: {f['question']})" if f.get("question") else ""
-        print(f"\n== {f['specialist']}{asked} ==\n{f['summary']}")
-    if "verdict" in result:
-        v = result["verdict"]
-        print(f"\nCRITIC rounds={result['rounds']} approved={v['approved']}")
-        if v["feedback"]:
-            print("last feedback:", v["feedback"])
-    print("\nFINAL", result["answer"])
-    print("\nREPORT", json.dumps(result["report"], indent=2))
-    print("GATE  ", result["decision"]["status"], "; ".join(result["decision"]["reasons"]))
     print("checkpoints saved:", saved)
 else:
     for m in result["messages"][2:]:

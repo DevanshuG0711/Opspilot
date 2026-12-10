@@ -4,9 +4,13 @@ START --Send x3--> specialist ---> synthesize ---> critic --approved / round cap
                        ^               ^             |                                  |
                        |               +--feedback---+                             safety_gate
                        +--Send(follow-up question)---+                                  |
-                                                                                       END
+                                                       END <--no_action / blocked--+
+                                                        ^                         needs_approval
+                                                        +------- human_approval <-----+
 finalize (optional) turns the last answer into a structured report (app/domain/actions.py).
 safety_gate (optional, needs finalize) checks the report's action with plain-code rules.
+human_approval (optional, needs the gate and a checkpointer) pauses the graph with interrupt()
+until a person resumes it with Command(resume={"approved": ..., "by": ...}).
 """
 
 import operator
@@ -14,8 +18,9 @@ from collections.abc import Callable
 from typing import Annotated, NotRequired, TypedDict
 
 from langgraph.graph import END, START, StateGraph
-from langgraph.types import Send
+from langgraph.types import Send, interrupt
 
+from app.agents.approval import Approval, approval_request, parse_approval
 from app.agents.safety_gate import Gate, GateDecision
 
 SPECIALISTS = ("logs", "metrics", "deploys")
@@ -48,6 +53,7 @@ class InvestigationState(TypedDict):
     rounds: NotRequired[int]  # how many drafts the critic has reviewed
     report: NotRequired[dict]  # IncidentReport as a plain dict, set by finalize
     decision: NotRequired[GateDecision]  # set by safety_gate: no_action | needs_approval | blocked
+    approval: NotRequired[Approval]  # set by human_approval when a person answers
 
 
 class SpecialistInput(TypedDict):
@@ -73,9 +79,12 @@ def build_supervisor(
     checkpointer=None,
     finalize: Finalize | None = None,
     gate: Gate | None = None,
+    human_approval: bool = False,
 ):
     if gate and not finalize:
         raise ValueError("the safety gate checks the structured report: pass finalize too")
+    if human_approval and not gate:
+        raise ValueError("only actions that passed the safety gate go to a human: pass gate too")
     done = "finalize" if finalize else END  # where the graph goes once the answer is final
 
     def send(specialist: str, alert: str, question: str = "") -> Send:
@@ -106,6 +115,15 @@ def build_supervisor(
     def gate_node(state: InvestigationState) -> dict:
         return {"decision": gate(state["report"])}
 
+    def after_gate(state: InvestigationState) -> str:
+        return "human_approval" if state["decision"]["status"] == "needs_approval" else END
+
+    def approval_node(state: InvestigationState) -> dict:
+        # interrupt() saves the state and stops here. On resume this node runs again from the
+        # top and interrupt() returns the human's answer. So no side effects before it.
+        answer = interrupt(approval_request(state))
+        return {"approval": parse_approval(answer)}
+
     def after_critic(state: InvestigationState):
         verdict = state["verdict"]
         if verdict["approved"] or state["rounds"] >= max_rounds:
@@ -125,7 +143,12 @@ def build_supervisor(
         if gate:
             graph.add_node("safety_gate", gate_node)
             graph.add_edge("finalize", "safety_gate")
-            graph.add_edge("safety_gate", END)
+            if human_approval:
+                graph.add_node("human_approval", approval_node)
+                graph.add_conditional_edges("safety_gate", after_gate, ["human_approval", END])
+                graph.add_edge("human_approval", END)  # Step 4: executor goes here
+            else:
+                graph.add_edge("safety_gate", END)
         else:
             graph.add_edge("finalize", END)
     if critique is None:

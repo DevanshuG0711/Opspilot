@@ -49,6 +49,9 @@ with open_checkpointer(settings.database_url.get_secret_value()) as saver:
             action = f"  action={report['action']['type']}" if report else ""
             if values.get("decision"):
                 action += f" gate={values['decision']['status']}"
+            if values.get("approval"):
+                ok = values["approval"]
+                action += f" approved={ok['approved']} by={ok['by'] or '-'}"
             print(f"step {step:>2}  {source:6} findings={names}  answer={done}{review}{action}")
         else:  # single-agent thread
             messages = values.get("messages", [])
@@ -65,3 +68,6 @@ with open_checkpointer(settings.database_url.get_secret_value()) as saver:
         print("\nfinal answer, loaded from Postgres:\n" + final)
     else:
         print("\nno final answer saved: this investigation did not finish (it crashed or paused)")
+    # A paused graph leaves an "__interrupt__" write on its newest checkpoint.
+    if any(channel == "__interrupt__" for _, channel, _ in history[0].pending_writes or []):
+        print(f"\nWAITING FOR APPROVAL: python scripts/approve.py {sys.argv[1]}")
