@@ -58,9 +58,11 @@ def score_answer(final_text: str, answer: dict, report: dict | None = None) -> d
     without one (baseline, single agent, old benchmark files) they are read from the text."""
     text = normalize(final_text)
     expected = answer["root_cause_service"]
+    # also_accept: other names that are equally right, e.g. the external system behind a service
+    accepted = {expected, *answer.get("also_accept", [])}
 
     if report:
-        service_ok = normalize(report["root_cause_service"]) == expected
+        service_ok = normalize(report["root_cause_service"]).strip("`") in accepted
     else:
         match = re.search(r"root-cause service\W+([a-z]+-api)", text)
         service_ok = match.group(1) == expected if match else expected in text
@@ -72,8 +74,9 @@ def score_answer(final_text: str, answer: dict, report: dict | None = None) -> d
     correct = answer["correct_action"]
     if report:  # right kind of action, on the right service
         proposed = report["action"]
+        targets = {correct.get("service", expected), *answer.get("also_accept", [])}
         action_ok = proposed["type"] == correct["type"] and (
-            normalize(proposed["service"]) == correct.get("service", expected)
+            normalize(proposed["service"]).strip("`") in targets
         )
     else:
         words = ACTION_WORDS.get(correct["type"], [])

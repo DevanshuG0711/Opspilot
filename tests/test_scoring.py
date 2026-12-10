@@ -105,3 +105,16 @@ def test_action_on_the_wrong_service_does_not_count():
     text = numbered("payments-api", "db_pool_exhausted v1.4.2 connection pool", "Roll back.")
     wrong_target = report("payments-api", "rollback", action_service="orders-api")
     assert score_answer(text, keys, wrong_target)["action_ok"] is False
+
+
+def test_also_accept_allows_an_equally_right_root_cause():
+    gateway = {
+        "root_cause_service": "payments-api",
+        "also_accept": ["cards.gateway.example"],
+        "evidence_keywords": ["503"],
+        "correct_action": {"type": "investigate_further", "service": "payments-api"},
+    }
+    text = numbered("cards.gateway.example", "503", "Investigate.")
+    external = report("cards.gateway.example", "investigate_further")
+    assert score_answer(text, gateway, external)["score"] == 10.0
+    assert score_answer(text, gateway, report("orders-api", "investigate_further"))["score"] < 10
