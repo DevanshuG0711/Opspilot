@@ -1,0 +1,6 @@
+{
+  "id": "orders_bad_config",
+  "service": "orders-api",
+  "severity": "high",
+  "summary": "orders-api: POST /orders returning 500 on every request"
+}

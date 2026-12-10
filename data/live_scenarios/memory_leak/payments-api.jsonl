@@ -1,0 +1,68 @@
+{"ts": "2026-12-10 18:33:25.020497+00:00", "level": "INFO", "service": "payments-api", "version": "v1.4.2", "message": "request handled", "path": "/health", "method": "GET", "status": "200", "latency_ms": "2.2"}
+{"ts": "2026-12-10 18:33:29.149446+00:00", "level": "WARN", "service": "payments-api", "version": "v1.4.2", "message": "high memory usage", "memory_used_percent": "86"}
+{"ts": "2026-12-10 18:33:29.150446+00:00", "level": "INFO", "service": "payments-api", "version": "v1.4.2", "message": "request handled", "path": "/charge", "method": "POST", "status": "200", "latency_ms": "3.0"}
+{"ts": "2026-12-10 18:33:29.371112+00:00", "level": "WARN", "service": "payments-api", "version": "v1.4.2", "message": "high memory usage", "memory_used_percent": "87"}
+{"ts": "2026-12-10 18:33:29.372259+00:00", "level": "INFO", "service": "payments-api", "version": "v1.4.2", "message": "request handled", "path": "/charge", "method": "POST", "status": "200", "latency_ms": "1.9"}
+{"ts": "2026-12-10 18:33:29.594446+00:00", "level": "WARN", "service": "payments-api", "version": "v1.4.2", "message": "high memory usage", "memory_used_percent": "88"}
+{"ts": "2026-12-10 18:33:29.594446+00:00", "level": "INFO", "service": "payments-api", "version": "v1.4.2", "message": "request handled", "path": "/charge", "method": "POST", "status": "200", "latency_ms": "1.9"}
+{"ts": "2026-12-10 18:33:29.813171+00:00", "level": "WARN", "service": "payments-api", "version": "v1.4.2", "message": "high memory usage", "memory_used_percent": "89"}
+{"ts": "2026-12-10 18:33:29.813171+00:00", "level": "INFO", "service": "payments-api", "version": "v1.4.2", "message": "request handled", "path": "/charge", "method": "POST", "status": "200", "latency_ms": "1.6"}
+{"ts": "2026-12-10 18:33:30.033671+00:00", "level": "WARN", "service": "payments-api", "version": "v1.4.2", "message": "high memory usage", "memory_used_percent": "90"}
+{"ts": "2026-12-10 18:33:30.035668+00:00", "level": "INFO", "service": "payments-api", "version": "v1.4.2", "message": "request handled", "path": "/charge", "method": "POST", "status": "200", "latency_ms": "2.7"}
+{"ts": "2026-12-10 18:33:30.264195+00:00", "level": "WARN", "service": "payments-api", "version": "v1.4.2", "message": "high memory usage", "memory_used_percent": "91"}
+{"ts": "2026-12-10 18:33:30.265398+00:00", "level": "INFO", "service": "payments-api", "version": "v1.4.2", "message": "request handled", "path": "/charge", "method": "POST", "status": "200", "latency_ms": "1.8"}
+{"ts": "2026-12-10 18:33:30.496858+00:00", "level": "WARN", "service": "payments-api", "version": "v1.4.2", "message": "high memory usage", "memory_used_percent": "92"}
+{"ts": "2026-12-10 18:33:30.497859+00:00", "level": "INFO", "service": "payments-api", "version": "v1.4.2", "message": "request handled", "path": "/charge", "method": "POST", "status": "200", "latency_ms": "1.8"}
+{"ts": "2026-12-10 18:33:30.718094+00:00", "level": "INFO", "service": "payments-api", "version": "v1.4.2", "message": "request handled", "path": "/charge", "method": "POST", "status": "200", "latency_ms": "1.8"}
+{"ts": "2026-12-10 18:33:30.718094+00:00", "level": "WARN", "service": "payments-api", "version": "v1.4.2", "message": "high memory usage", "memory_used_percent": "93"}
+{"ts": "2026-12-10 18:33:30.966058+00:00", "level": "INFO", "service": "payments-api", "version": "v1.4.2", "message": "request handled", "path": "/charge", "method": "POST", "status": "200", "latency_ms": "1.6"}
+{"ts": "2026-12-10 18:33:30.966058+00:00", "level": "WARN", "service": "payments-api", "version": "v1.4.2", "message": "high memory usage", "memory_used_percent": "94"}
+{"ts": "2026-12-10 18:33:31.186484+00:00", "level": "WARN", "service": "payments-api", "version": "v1.4.2", "message": "high memory usage", "memory_used_percent": "95"}
+{"ts": "2026-12-10 18:33:31.188493+00:00", "level": "INFO", "service": "payments-api", "version": "v1.4.2", "message": "request handled", "path": "/charge", "method": "POST", "status": "200", "latency_ms": "2.2"}
+{"ts": "2026-12-10 18:33:31.425886+00:00", "level": "ERROR", "service": "payments-api", "version": "v1.4.2", "message": "worker ran out of memory and was restarted", "error": "out_of_memory", "memory_used_percent": "96"}
+{"ts": "2026-12-10 18:33:31.425886+00:00", "level": "WARN", "service": "payments-api", "version": "v1.4.2", "message": "high memory usage", "memory_used_percent": "96"}
+{"ts": "2026-12-10 18:33:31.427895+00:00", "level": "ERROR", "service": "payments-api", "version": "v1.4.2", "message": "request handled", "path": "/charge", "method": "POST", "status": "503", "latency_ms": "2.7"}
+{"ts": "2026-12-10 18:33:31.661387+00:00", "level": "WARN", "service": "payments-api", "version": "v1.4.2", "message": "high memory usage", "memory_used_percent": "97"}
+{"ts": "2026-12-10 18:33:31.661387+00:00", "level": "INFO", "service": "payments-api", "version": "v1.4.2", "message": "request handled", "path": "/charge", "method": "POST", "status": "200", "latency_ms": "1.7"}
+{"ts": "2026-12-10 18:33:31.902243+00:00", "level": "WARN", "service": "payments-api", "version": "v1.4.2", "message": "high memory usage", "memory_used_percent": "98"}
+{"ts": "2026-12-10 18:33:31.904252+00:00", "level": "INFO", "service": "payments-api", "version": "v1.4.2", "message": "request handled", "path": "/charge", "method": "POST", "status": "200", "latency_ms": "2.0"}
+{"ts": "2026-12-10 18:33:32.126562+00:00", "level": "ERROR", "service": "payments-api", "version": "v1.4.2", "message": "request handled", "path": "/charge", "method": "POST", "status": "503", "latency_ms": "2.4"}
+{"ts": "2026-12-10 18:33:32.126562+00:00", "level": "WARN", "service": "payments-api", "version": "v1.4.2", "message": "high memory usage", "memory_used_percent": "99"}
+{"ts": "2026-12-10 18:33:32.126562+00:00", "level": "ERROR", "service": "payments-api", "version": "v1.4.2", "message": "worker ran out of memory and was restarted", "error": "out_of_memory", "memory_used_percent": "99"}
+{"ts": "2026-12-10 18:33:32.370342+00:00", "level": "WARN", "service": "payments-api", "version": "v1.4.2", "message": "high memory usage", "memory_used_percent": "99"}
+{"ts": "2026-12-10 18:33:32.372351+00:00", "level": "INFO", "service": "payments-api", "version": "v1.4.2", "message": "request handled", "path": "/charge", "method": "POST", "status": "200", "latency_ms": "2.1"}
+{"ts": "2026-12-10 18:33:32.590162+00:00", "level": "WARN", "service": "payments-api", "version": "v1.4.2", "message": "high memory usage", "memory_used_percent": "99"}
+{"ts": "2026-12-10 18:33:32.590162+00:00", "level": "INFO", "service": "payments-api", "version": "v1.4.2", "message": "request handled", "path": "/charge", "method": "POST", "status": "200", "latency_ms": "1.8"}
+{"ts": "2026-12-10 18:33:32.808481+00:00", "level": "ERROR", "service": "payments-api", "version": "v1.4.2", "message": "worker ran out of memory and was restarted", "error": "out_of_memory", "memory_used_percent": "99"}
+{"ts": "2026-12-10 18:33:32.808481+00:00", "level": "WARN", "service": "payments-api", "version": "v1.4.2", "message": "high memory usage", "memory_used_percent": "99"}
+{"ts": "2026-12-10 18:33:32.811419+00:00", "level": "ERROR", "service": "payments-api", "version": "v1.4.2", "message": "request handled", "path": "/charge", "method": "POST", "status": "503", "latency_ms": "2.4"}
+{"ts": "2026-12-10 18:33:33.061194+00:00", "level": "WARN", "service": "payments-api", "version": "v1.4.2", "message": "high memory usage", "memory_used_percent": "99"}
+{"ts": "2026-12-10 18:33:33.063204+00:00", "level": "INFO", "service": "payments-api", "version": "v1.4.2", "message": "request handled", "path": "/charge", "method": "POST", "status": "200", "latency_ms": "2.1"}
+{"ts": "2026-12-10 18:33:33.289462+00:00", "level": "WARN", "service": "payments-api", "version": "v1.4.2", "message": "high memory usage", "memory_used_percent": "99"}
+{"ts": "2026-12-10 18:33:33.292840+00:00", "level": "INFO", "service": "payments-api", "version": "v1.4.2", "message": "request handled", "path": "/charge", "method": "POST", "status": "200", "latency_ms": "1.8"}
+{"ts": "2026-12-10 18:33:33.529068+00:00", "level": "WARN", "service": "payments-api", "version": "v1.4.2", "message": "high memory usage", "memory_used_percent": "99"}
+{"ts": "2026-12-10 18:33:33.529068+00:00", "level": "ERROR", "service": "payments-api", "version": "v1.4.2", "message": "worker ran out of memory and was restarted", "error": "out_of_memory", "memory_used_percent": "99"}
+{"ts": "2026-12-10 18:33:33.531085+00:00", "level": "ERROR", "service": "payments-api", "version": "v1.4.2", "message": "request handled", "path": "/charge", "method": "POST", "status": "503", "latency_ms": "2.4"}
+{"ts": "2026-12-10 18:33:33.760923+00:00", "level": "WARN", "service": "payments-api", "version": "v1.4.2", "message": "high memory usage", "memory_used_percent": "99"}
+{"ts": "2026-12-10 18:33:33.762946+00:00", "level": "INFO", "service": "payments-api", "version": "v1.4.2", "message": "request handled", "path": "/charge", "method": "POST", "status": "200", "latency_ms": "2.1"}
+{"ts": "2026-12-10 18:33:33.997126+00:00", "level": "WARN", "service": "payments-api", "version": "v1.4.2", "message": "high memory usage", "memory_used_percent": "99"}
+{"ts": "2026-12-10 18:33:33.999113+00:00", "level": "INFO", "service": "payments-api", "version": "v1.4.2", "message": "request handled", "path": "/charge", "method": "POST", "status": "200", "latency_ms": "1.9"}
+{"ts": "2026-12-10 18:33:34.243580+00:00", "level": "ERROR", "service": "payments-api", "version": "v1.4.2", "message": "worker ran out of memory and was restarted", "error": "out_of_memory", "memory_used_percent": "99"}
+{"ts": "2026-12-10 18:33:34.243580+00:00", "level": "WARN", "service": "payments-api", "version": "v1.4.2", "message": "high memory usage", "memory_used_percent": "99"}
+{"ts": "2026-12-10 18:33:34.243580+00:00", "level": "ERROR", "service": "payments-api", "version": "v1.4.2", "message": "request handled", "path": "/charge", "method": "POST", "status": "503", "latency_ms": "2.9"}
+{"ts": "2026-12-10 18:33:34.478782+00:00", "level": "WARN", "service": "payments-api", "version": "v1.4.2", "message": "high memory usage", "memory_used_percent": "99"}
+{"ts": "2026-12-10 18:33:34.479781+00:00", "level": "INFO", "service": "payments-api", "version": "v1.4.2", "message": "request handled", "path": "/charge", "method": "POST", "status": "200", "latency_ms": "2.9"}
+{"ts": "2026-12-10 18:33:34.700844+00:00", "level": "INFO", "service": "payments-api", "version": "v1.4.2", "message": "request handled", "path": "/charge", "method": "POST", "status": "200", "latency_ms": "1.7"}
+{"ts": "2026-12-10 18:33:34.700844+00:00", "level": "WARN", "service": "payments-api", "version": "v1.4.2", "message": "high memory usage", "memory_used_percent": "99"}
+{"ts": "2026-12-10 18:33:34.935594+00:00", "level": "WARN", "service": "payments-api", "version": "v1.4.2", "message": "high memory usage", "memory_used_percent": "99"}
+{"ts": "2026-12-10 18:33:34.936595+00:00", "level": "ERROR", "service": "payments-api", "version": "v1.4.2", "message": "worker ran out of memory and was restarted", "error": "out_of_memory", "memory_used_percent": "99"}
+{"ts": "2026-12-10 18:33:34.937592+00:00", "level": "ERROR", "service": "payments-api", "version": "v1.4.2", "message": "request handled", "path": "/charge", "method": "POST", "status": "503", "latency_ms": "3.8"}
+{"ts": "2026-12-10 18:33:35.186694+00:00", "level": "WARN", "service": "payments-api", "version": "v1.4.2", "message": "high memory usage", "memory_used_percent": "99"}
+{"ts": "2026-12-10 18:33:35.186694+00:00", "level": "INFO", "service": "payments-api", "version": "v1.4.2", "message": "request handled", "path": "/charge", "method": "POST", "status": "200", "latency_ms": "1.8"}
+{"ts": "2026-12-10 18:33:35.415093+00:00", "level": "WARN", "service": "payments-api", "version": "v1.4.2", "message": "high memory usage", "memory_used_percent": "99"}
+{"ts": "2026-12-10 18:33:35.415093+00:00", "level": "INFO", "service": "payments-api", "version": "v1.4.2", "message": "request handled", "path": "/charge", "method": "POST", "status": "200", "latency_ms": "2.1"}
+{"ts": "2026-12-10 18:33:35.643785+00:00", "level": "WARN", "service": "payments-api", "version": "v1.4.2", "message": "high memory usage", "memory_used_percent": "99"}
+{"ts": "2026-12-10 18:33:35.644892+00:00", "level": "ERROR", "service": "payments-api", "version": "v1.4.2", "message": "worker ran out of memory and was restarted", "error": "out_of_memory", "memory_used_percent": "99"}
+{"ts": "2026-12-10 18:33:35.645906+00:00", "level": "ERROR", "service": "payments-api", "version": "v1.4.2", "message": "request handled", "path": "/charge", "method": "POST", "status": "503", "latency_ms": "3.7"}
+{"ts": "2026-12-10 18:33:35.871738+00:00", "level": "WARN", "service": "payments-api", "version": "v1.4.2", "message": "high memory usage", "memory_used_percent": "99"}
+{"ts": "2026-12-10 18:33:35.872660+00:00", "level": "INFO", "service": "payments-api", "version": "v1.4.2", "message": "request handled", "path": "/charge", "method": "POST", "status": "200", "latency_ms": "1.8"}

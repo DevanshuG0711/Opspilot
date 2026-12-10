@@ -1,0 +1,4 @@
+{"ts": "2026-11-20T10:15:00+00:00", "service": "orders-api", "version": "v2.2.0", "previous_version": "v2.1.4", "deployed_by": "asha", "summary": "Add order notes field"}
+{"ts": "2026-11-22T09:40:00+00:00", "service": "payments-api", "version": "v1.4.1", "previous_version": "v1.4.0", "deployed_by": "ravi", "summary": "Fix currency rounding"}
+{"ts": "2026-11-24T14:05:00+00:00", "service": "orders-api", "version": "v2.3.0", "previous_version": "v2.2.0", "deployed_by": "asha", "summary": "Faster order lookup: read orders through new order cache (needs ORDER_CACHE_URL)"}
+{"ts": "2026-11-26T06:50:00+00:00", "service": "payments-api", "version": "v1.4.2", "previous_version": "v1.4.1", "deployed_by": "ravi", "summary": "Reduce DB connection pool size from 20 to 5"}

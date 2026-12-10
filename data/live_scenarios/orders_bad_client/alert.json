@@ -1,0 +1,6 @@
+{
+  "id": "orders_bad_client",
+  "service": "payments-api",
+  "severity": "high",
+  "summary": "payments-api: POST /charge returning 400 on every request"
+}

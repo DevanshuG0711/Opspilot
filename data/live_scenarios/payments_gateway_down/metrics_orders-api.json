@@ -1,0 +1,8 @@
+{
+  "service": "orders-api",
+  "version": "v2.3.0",
+  "window": "2026-12-10 18:38 to 18:40 UTC",
+  "requests": 29,
+  "errors": 29,
+  "avg_latency_ms": 29.7
+}

@@ -1,0 +1,12 @@
+{
+  "service": "payments-api",
+  "version": "v1.4.2",
+  "window": "2026-12-10 18:29 to 18:31 UTC",
+  "requests": 29,
+  "errors": 29,
+  "avg_latency_ms": 3.2,
+  "memory_used_percent": 38,
+  "memory_used_percent_peak": 38,
+  "disk_used_percent": 41,
+  "disk_used_percent_peak": 41
+}

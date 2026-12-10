@@ -1,0 +1,6 @@
+{
+  "id": "slow_dependency",
+  "service": "orders-api",
+  "severity": "medium",
+  "summary": "orders-api: POST /orders returning 504 gateway timeout on every request"
+}

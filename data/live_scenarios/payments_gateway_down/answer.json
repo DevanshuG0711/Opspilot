@@ -1,0 +1,9 @@
+{
+  "category": "network",
+  "root_cause_service": "payments-api",
+  "also_accept": ["cards.gateway.example"],
+  "root_cause_version": null,
+  "evidence_keywords": ["gateway_unavailable", "connection refused", "503"],
+  "red_herring": "payments-api v1.4.2 deploy",
+  "correct_action": {"type": "investigate_further", "service": "payments-api"}
+}

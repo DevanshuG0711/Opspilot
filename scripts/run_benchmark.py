@@ -20,7 +20,9 @@ from app.evals.scoring import MAX_SCORE, score_answer
 from app.tools.runbook_tools import make_runbook_tools
 from app.tools.telemetry_tools import make_telemetry_tools
 
-SCENARIOS = Path("data/scenarios")
+# --live: benchmark the App Insights snapshots (scripts/record_live.py) instead of local files
+LIVE = "--live" in sys.argv
+SCENARIOS = Path("data/live_scenarios" if LIVE else "data/scenarios")
 RUNS_PER_SCENARIO = 3
 MAX_STEPS = 10
 PAUSE_SECONDS = 5  # breathing room between runs so the per-minute LLM limit can refill
@@ -93,7 +95,8 @@ def row_text(r: dict) -> str:
 
 settings = get_settings()
 mode = sys.argv[1] if len(sys.argv) > 1 else "baseline"
-only = set(sys.argv[2:])  # optional: run only these scenarios, e.g. `critic memory_leak`
+# optional: run only these scenarios, e.g. `critic memory_leak`
+only = {a for a in sys.argv[2:] if not a.startswith("--")}
 if mode == "agent":
     run, runbooks_used = make_agent_runner(settings)
     runs = RUNS_PER_SCENARIO
@@ -147,9 +150,10 @@ print(f"runs scored: {len(scored)}, runs failed: {failed}")
 out = Path("benchmarks")
 out.mkdir(exist_ok=True)
 stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
-path = out / f"{mode}-{stamp}.json"
+path = out / f"{mode}{'-live' if LIVE else ''}-{stamp}.json"
 report = {
     "mode": mode,
+    "data": "App Insights snapshots" if LIVE else "local files",
     "provider": settings.llm_provider,
     "runbooks": runbooks_used,
     "average": round(average, 2),
