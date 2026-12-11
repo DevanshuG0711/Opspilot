@@ -1,0 +1,24 @@
+# Local development stack. For now only Postgres (R2b); the services and OpsPilot join in R3.
+#   start: docker compose up -d --wait      stop: docker compose stop      status: docker compose ps
+name: opspilot
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: opspilot
+      POSTGRES_PASSWORD: opspilot # local-only dev password; the cloud database has its own secret
+      POSTGRES_DB: opspilot
+    ports:
+      - "127.0.0.1:5432:5432" # this laptop only: nothing on the network can reach it
+    volumes:
+      - pgdata:/var/lib/postgresql/data # data survives restarts and `docker compose down`
+    healthcheck: # "healthy" = accepting connections; `up --wait` waits for this
+      test: ["CMD-SHELL", "pg_isready -U opspilot -d opspilot"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped # comes back by itself when Docker Desktop starts
+
+volumes:
+  pgdata:
