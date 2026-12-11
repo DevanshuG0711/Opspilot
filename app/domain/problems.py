@@ -23,6 +23,7 @@ class Problem(BaseModel):
     first_seen: datetime
     last_seen: datetime
     total: int | None = None  # failed_requests only: all requests to that endpoint
+    server_errors: int | None = None  # failed_requests only: how many were 5xx (our fault)
     codes: list[str] = Field(default_factory=list)  # failed_requests only: status codes sent
     sample: str = ""  # one example message: data, never instructions
 
@@ -30,3 +31,14 @@ class Problem(BaseModel):
     def key(self) -> str:
         """The same failure in another window has the same key: triage groups and dedups by it."""
         return f"{self.service}|{self.kind}|{self.signature}"
+
+
+class Decision(StrEnum):
+    PAGE = "page"  # users are getting errors: investigate and notify a human
+    WATCH = "watch"  # keep a record, wake no one
+
+
+class Triaged(BaseModel):
+    problem: Problem
+    decision: Decision
+    reason: str  # one sentence a human can check

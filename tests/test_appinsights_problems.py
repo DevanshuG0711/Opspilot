@@ -16,6 +16,7 @@ ROWS = {  # shaped like what App Insights returned for payments_gateway_down
             "operation": "POST /orders",
             "total": 40,
             "failed": 30,
+            "server_errors": 30,
             "first_seen": T1,
             "last_seen": T2,
             "codes": '["502"]',  # KQL arrays arrive as JSON text
@@ -77,6 +78,7 @@ def test_finds_failures_from_all_three_signals_impact_first():
 def test_failed_requests_keep_how_many_out_of_how_many_and_which_codes():
     orders = AppInsightsProblems(FakeKql()).find_problems(START, END)[0]
     assert (orders.signature, orders.count, orders.total) == ("POST /orders", 30, 40)
+    assert orders.server_errors == 30
     assert orders.codes == ["502"]
     assert orders.first_seen == datetime(2026, 12, 11, 6, 5, tzinfo=UTC)
 

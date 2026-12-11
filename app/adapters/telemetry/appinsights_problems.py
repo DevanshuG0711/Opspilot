@@ -16,6 +16,7 @@ from app.domain.problems import Problem, ProblemKind
 FAILED_REQUESTS = r"""requests
 | extend is_failure = tostring(success) =~ "false"
 | summarize total = sum(itemCount), failed = sumif(itemCount, is_failure),
+            server_errors = sumif(itemCount, is_failure and toint(resultCode) >= 500),
             first_seen = minif(timestamp, is_failure), last_seen = maxif(timestamp, is_failure),
             codes = make_set_if(resultCode, is_failure)
             by service = cloud_RoleName, operation = name
@@ -64,6 +65,7 @@ class AppInsightsProblems:
                 signature=r["operation"],
                 count=r["failed"],
                 total=r["total"],
+                server_errors=r["server_errors"],
                 codes=sorted(as_list(r["codes"])),
                 first_seen=r["first_seen"],
                 last_seen=r["last_seen"],
