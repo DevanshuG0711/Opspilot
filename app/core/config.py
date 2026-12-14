@@ -25,6 +25,12 @@ class Settings(BaseSettings):
     appinsights_resource_id: str | None = None
     # Only if browser sign-in picks the wrong directory: Entra ID > Overview > Tenant ID.
     azure_tenant_id: str | None = None
+    # R3: signs login tokens (JWT). Long random text: whoever holds it can mint any token.
+    jwt_secret: SecretStr | None = None
+    # R3: Logic App "When a HTTP request is received" URL; its sig= part is an access key.
+    logic_app_url: SecretStr | None = None
+    # R3: where people open OpsPilot's web page (the link in emails).
+    public_base_url: str | None = None  # None -> http://127.0.0.1:8000
 
 
 def get_settings() -> Settings:

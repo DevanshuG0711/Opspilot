@@ -23,6 +23,7 @@ dependencies = [
     "opentelemetry-instrumentation-httpx",
     "azure-monitor-query",  # OpsPilot reads App Insights with KQL (R1b)
     "azure-identity",  # az login locally, Managed Identity on Azure
+    "pyjwt",  # R3: signed login tokens
 ]
 
 [project.optional-dependencies]
