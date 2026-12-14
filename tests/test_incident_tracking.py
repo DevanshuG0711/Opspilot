@@ -5,6 +5,7 @@ import pytest
 
 from app.domain.incidents import Incident, IncidentRecord, IncidentStatus
 from app.domain.problems import Decision, Problem, ProblemKind, Triaged
+from app.persistence.db import single
 from app.persistence.incidents import InMemoryIncidentStore, PostgresIncidentStore
 from app.services.incidents import QUIET, track
 
@@ -12,7 +13,7 @@ T0 = datetime(2026, 12, 14, 6, 0, tzinfo=UTC)
 LOCAL_DB = "postgresql://opspilot:opspilot@127.0.0.1:5432/opspilot"  # compose.yaml
 
 
-def incident(*services, last_seen=T0, signature="POST /orders"):
+def incident(*services, last_seen=T0, signature="POST /orders", first_seen=T0):
     problems = [
         Triaged(
             problem=Problem(
@@ -20,7 +21,7 @@ def incident(*services, last_seen=T0, signature="POST /orders"):
                 kind=ProblemKind.FAILED_REQUESTS,
                 signature=signature,
                 count=30,
-                first_seen=T0,
+                first_seen=first_seen,
                 last_seen=last_seen,
             ),
             decision=Decision.PAGE,
@@ -29,7 +30,7 @@ def incident(*services, last_seen=T0, signature="POST /orders"):
         for s in services
     ]
     return Incident(
-        services=sorted(services), problems=problems, first_seen=T0, last_seen=last_seen
+        services=sorted(services), problems=problems, first_seen=first_seen, last_seen=last_seen
     )
 
 
@@ -73,6 +74,18 @@ def test_quiet_for_15_minutes_resolves_and_a_comeback_is_a_new_incident():
     assert again.id != first.id
 
 
+def test_a_comeback_after_a_quiet_gap_is_new_even_if_no_cycle_ran_in_between():
+    # the watcher was stopped while the old incident went quiet, so no cycle resolved it
+    store = InMemoryIncidentStore()
+    [first] = track(store, [incident("orders-api")], T0).new
+    back = T0 + timedelta(hours=2)
+    result = track(store, [incident("orders-api", first_seen=back, last_seen=back)], back)
+    [again] = result.new
+    assert again.id != first.id  # its own incident: own investigation, own email
+    [resolved] = result.resolved
+    assert resolved.id == first.id
+
+
 def test_unrelated_failures_are_separate_incidents():
     store = InMemoryIncidentStore()
     result = track(store, [incident("orders-api"), incident("payments-api")], T0)
@@ -91,7 +104,7 @@ def pg():
 
 
 def test_postgres_store_saves_finds_and_updates(pg):
-    store = PostgresIncidentStore(pg)
+    store = PostgresIncidentStore(single(pg))
     record = IncidentRecord(**incident("orders-api").model_dump(), id="inc-test-1", opened_at=T0)
     store.save(record)
     assert store.get("inc-test-1") == record
@@ -101,3 +114,4 @@ def test_postgres_store_saves_finds_and_updates(pg):
     assert store.get("inc-test-1").status == IncidentStatus.RESOLVED
     assert record.id not in {r.id for r in store.open_incidents()}
     assert store.get("inc-missing") is None
+    assert store.recent(1)[0].id == "inc-test-1"

@@ -11,12 +11,15 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from app.domain.incidents import IncidentRecord, IncidentStatus
+from app.persistence.db import Connect, single
 
 
 class IncidentStore(Protocol):
     def open_incidents(self) -> list[IncidentRecord]: ...
 
     def get(self, incident_id: str) -> IncidentRecord | None: ...
+
+    def recent(self, limit: int = 50) -> list[IncidentRecord]: ...  # newest first
 
     def save(self, record: IncidentRecord) -> None: ...  # insert or update by id
 
@@ -32,6 +35,9 @@ class InMemoryIncidentStore:
 
     def get(self, incident_id: str) -> IncidentRecord | None:
         return self.records.get(incident_id)
+
+    def recent(self, limit: int = 50) -> list[IncidentRecord]:
+        return sorted(self.records.values(), key=lambda r: r.id, reverse=True)[:limit]
 
     def save(self, record: IncidentRecord) -> None:
         self.records[record.id] = record
@@ -50,28 +56,31 @@ set status = excluded.status, data = excluded.data, updated_at = now()"""
 
 
 class PostgresIncidentStore:
-    def __init__(self, conn: psycopg.Connection):
-        self.conn = conn
-        with conn.transaction():
+    def __init__(self, connect: Connect):
+        self.connect = connect
+        with connect() as conn, conn.transaction():
             conn.execute(SCHEMA)  # creates the table once; safe to run every time
 
-    def open_incidents(self) -> list[IncidentRecord]:
-        rows = self.conn.execute(
-            "select data from incidents where status = %s order by id", (IncidentStatus.OPEN,)
-        ).fetchall()
+    def _many(self, sql: str, params: tuple) -> list[IncidentRecord]:
+        with self.connect() as conn:
+            rows = conn.execute(sql, params).fetchall()
         return [IncidentRecord.model_validate(data) for (data,) in rows]
 
+    def open_incidents(self) -> list[IncidentRecord]:
+        return self._many(
+            "select data from incidents where status = %s order by id", (IncidentStatus.OPEN,)
+        )
+
     def get(self, incident_id: str) -> IncidentRecord | None:
-        row = self.conn.execute(
-            "select data from incidents where id = %s", (incident_id,)
-        ).fetchone()
-        return IncidentRecord.model_validate(row[0]) if row else None
+        found = self._many("select data from incidents where id = %s", (incident_id,))
+        return found[0] if found else None
+
+    def recent(self, limit: int = 50) -> list[IncidentRecord]:
+        return self._many("select data from incidents order by id desc limit %s", (limit,))
 
     def save(self, record: IncidentRecord) -> None:
-        with self.conn.transaction():  # committed when the block ends
-            self.conn.execute(
-                UPSERT, (record.id, record.status, Jsonb(record.model_dump(mode="json")))
-            )
+        with self.connect() as conn, conn.transaction():  # committed when the block ends
+            conn.execute(UPSERT, (record.id, record.status, Jsonb(record.model_dump(mode="json"))))
 
 
 @contextmanager
@@ -81,4 +90,4 @@ def open_incident_store(database_url: str | None) -> Iterator[IncidentStore]:
         yield InMemoryIncidentStore()
         return
     with psycopg.connect(database_url, autocommit=True) as conn:
-        yield PostgresIncidentStore(conn)
+        yield PostgresIncidentStore(single(conn))

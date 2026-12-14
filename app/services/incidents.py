@@ -77,11 +77,21 @@ def track(store: IncidentStore, incidents: list[Incident], now: datetime) -> Tra
     """Dedup (R2b): an incident that shares a service with an OPEN one is the same incident:
     update it, never open a second one (no second investigation, no second email).
     Open incidents with no failure for QUIET are resolved; if the failure comes back after
-    that, it is a new incident."""
+    that, it is a new incident. "Quiet" is judged by failure times, not by watch cycles: a
+    failure that starts QUIET after an open incident's last one does not join it, even if no
+    cycle ran in between to resolve it (e.g. the watcher was stopped)."""
     result = Tracked()
     open_now = store.open_incidents()
     for incident in incidents:
-        match = next((r for r in open_now if set(r.services) & set(incident.services)), None)
+        match = next(
+            (
+                r
+                for r in open_now
+                if set(r.services) & set(incident.services)
+                and incident.first_seen - r.last_seen < QUIET  # still the same outage
+            ),
+            None,
+        )
         if match is None:
             record = IncidentRecord(**incident.model_dump(), id=new_id(now), opened_at=now)
             open_now.append(record)
