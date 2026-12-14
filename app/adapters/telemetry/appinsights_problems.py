@@ -41,6 +41,15 @@ ERROR_LOGS = r"""traces
             by service = cloud_RoleName, signature
 | top 50 by events desc"""
 
+# Who calls whom, learned from traces (App Insights' "application map"): an outgoing call in one
+# service has the same id as the parent of the request it caused in the other service.
+CALLS = r"""dependencies
+| project id, caller = cloud_RoleName
+| join kind=inner (requests | project operation_ParentId, callee = cloud_RoleName)
+    on $left.id == $right.operation_ParentId
+| where caller != callee
+| summarize calls = count() by caller, callee"""
+
 KIND_ORDER = list(ProblemKind)
 
 
@@ -90,6 +99,9 @@ class AppInsightsProblems:
             ]
         # per service: user impact first, then crashes, then logs; biggest first inside each
         return sorted(problems, key=lambda p: (p.service, KIND_ORDER.index(p.kind), -p.count))
+
+    def find_calls(self, start: datetime, end: datetime) -> list[tuple[str, str]]:
+        return [(r["caller"], r["callee"]) for r in self.run(CALLS, start, end)]
 
 
 def build_problem_source(settings) -> AppInsightsProblems:

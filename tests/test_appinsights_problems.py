@@ -115,3 +115,11 @@ def test_the_same_failure_in_another_window_has_the_same_key():
 
 def test_nothing_failing_means_no_problems():
     assert AppInsightsProblems(FakeKql({})).find_problems(START, END) == []
+
+
+def test_calls_come_back_as_caller_callee_pairs():
+    kql = FakeKql(
+        {"dependencies": [{"caller": "orders-api", "callee": "payments-api", "calls": 9}]}
+    )
+    assert AppInsightsProblems(kql).find_calls(START, END) == [("orders-api", "payments-api")]
+    assert kql.calls == [(detector.CALLS, START, END)]

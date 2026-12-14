@@ -25,6 +25,10 @@ class ProblemSource(Protocol):
 
     def find_problems(self, start: datetime, end: datetime) -> list[Problem]: ...
 
+    def find_calls(
+        self, start: datetime, end: datetime
+    ) -> list[tuple[str, str]]: ...  # (caller, callee)
+
 
 class ActionExecutor(Protocol):
     """WRITE access: carries out an approved action. Never given to an LLM as a tool.
