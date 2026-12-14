@@ -1,0 +1,10 @@
+{
+  "about": "A real outage inside the noise: exactly one incident across both services, noise as evidence.",
+  "traffic": {"POST /orders": 30},
+  "expected_incidents": [
+    {
+      "services": ["orders-api", "payments-api"],
+      "paging": ["orders-api|failed_requests|POST /orders", "payments-api|failed_requests|POST /charge"]
+    }
+  ]
+}

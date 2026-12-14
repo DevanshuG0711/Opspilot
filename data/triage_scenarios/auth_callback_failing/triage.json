@@ -1,0 +1,7 @@
+{
+  "about": "Orders work, but 2 of 3 sign-ins fail: a side endpoint users feel must page, noise must not.",
+  "traffic": {"POST /orders": 30, "GET /auth/callback": 30},
+  "expected_incidents": [
+    {"services": ["orders-api"], "paging": ["orders-api|failed_requests|GET /auth/callback"]}
+  ]
+}

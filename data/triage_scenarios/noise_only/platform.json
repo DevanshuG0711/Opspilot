@@ -1,0 +1,4 @@
+{
+  "payments-api": {"version": "v1.4.2", "fault": "none", "extra_faults": "export_timeouts,job_failures"},
+  "orders-api": {"version": "v2.3.0", "fault": "none", "extra_faults": "export_timeouts"}
+}

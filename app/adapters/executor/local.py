@@ -106,6 +106,7 @@ class LocalPlatform:
             **os.environ,
             **self.env,
             "FAULT_MODE": active_fault(spec),
+            "EXTRA_FAULTS": spec.get("extra_faults", ""),  # R2c noise, next to the main fault
             "SERVICE_VERSION": spec["version"],
             "LOG_DIR": str(self.root),
             "DISK_FILE": str(self.disk_file(service)),

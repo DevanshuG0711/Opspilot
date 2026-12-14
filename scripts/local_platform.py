@@ -21,9 +21,11 @@ command = sys.argv[1] if len(sys.argv) > 1 else "status"
 if command == "up":
     if len(sys.argv) < 3:
         sys.exit("usage: python scripts/local_platform.py up <scenario>")
-    spec_file = Path("data/scenarios") / sys.argv[2] / "platform.json"
-    if not spec_file.exists():
-        sys.exit(f"no {spec_file}")
+    folders = [Path("data/scenarios"), Path("data/triage_scenarios")]  # investigation | triage
+    found = [d / sys.argv[2] / "platform.json" for d in folders if (d / sys.argv[2]).is_dir()]
+    if not found:
+        sys.exit(f"no platform.json for {sys.argv[2]!r} in {', '.join(map(str, folders))}")
+    spec_file = found[0]
     platform.up(sys.argv[2], json.loads(spec_file.read_text(encoding="utf-8")))
     print("App Insights:", "on" if platform.env else "off (no connection string in .env)")
     print(json.dumps(platform.status(), indent=2))

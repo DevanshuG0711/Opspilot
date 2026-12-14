@@ -3,6 +3,7 @@ import os
 import httpx
 from fastapi import FastAPI, HTTPException
 
+from fake_services.common.extra_faults import add_extra_faults
 from fake_services.common.telemetry import (
     JsonLogger,
     Metrics,
@@ -19,6 +20,7 @@ logger = JsonLogger(SERVICE, VERSION)
 metrics = Metrics()
 app = FastAPI(title=SERVICE)
 add_observability(app, logger, metrics)
+add_extra_faults(app, logger)  # EXTRA_FAULTS: noise next to the main fault (R2c)
 setup_azure_monitor(app, SERVICE, VERSION, gauges={})
 
 

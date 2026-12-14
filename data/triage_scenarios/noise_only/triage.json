@@ -1,0 +1,5 @@
+{
+  "about": "Loud background errors, but every user request works: OpsPilot must open nothing.",
+  "traffic": {"POST /orders": 30},
+  "expected_incidents": []
+}
