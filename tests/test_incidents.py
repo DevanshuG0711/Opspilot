@@ -51,5 +51,16 @@ def test_a_healthy_service_in_between_does_not_join_two_stories():
     assert len(incidents) == 2
 
 
+def test_a_merely_noisy_neighbour_does_not_join_the_incident():
+    # live triage check: payments only had start-up noise while orders' sign-ins failed
+    signin = item("orders-api", PAGE, ProblemKind.FAILED_REQUESTS, "GET /auth/callback")
+    noise = item(
+        "payments-api", WATCH, ProblemKind.EXCEPTIONS, "requests.exceptions.ConnectionError"
+    )
+    [incident] = group_incidents([signin, noise], CALLS)
+    assert incident.services == ["orders-api"]
+    assert [t.problem.signature for t in incident.problems] == ["GET /auth/callback"]
+
+
 def test_nothing_failing_means_no_incidents():
     assert group_incidents([], CALLS) == []
