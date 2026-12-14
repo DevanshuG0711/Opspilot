@@ -52,7 +52,11 @@ class ApiDeps:
     investigation: Callable[[str], dict | None]  # thread id -> saved investigation state
     jwt_secret: str
     login_limit: RateLimiter = field(default_factory=lambda: RateLimiter(5, 60))  # per IP+name
+    # per name from ANY IP: rotating IPs cannot brute-force one account
+    name_limit: RateLimiter = field(default_factory=lambda: RateLimiter(10, 300))
     api_limit: RateLimiter = field(default_factory=lambda: RateLimiter(120, 60))  # per user
+    # True only when a proxy we trust (Azure Container Apps ingress) is the sole way in
+    behind_proxy: bool = False
 
 
 class LoginBody(BaseModel):
@@ -79,6 +83,16 @@ def stage(record: IncidentRecord, inv: dict | None, job: dict | None) -> str:
     if job:
         return f"investigation {job['status']}"
     return "not investigated"
+
+
+def client_ip(request: Request, behind_proxy: bool) -> str:
+    """The caller's IP. Behind Azure's ingress every request comes from the proxy, which adds
+    the real IP at the END of X-Forwarded-For. A caller can write fake IPs at the start of that
+    header, never at the end, so only the last entry is trusted."""
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if behind_proxy and forwarded.strip():
+        return forwarded.split(",")[-1].strip()
+    return request.client.host if request.client else "unknown"
 
 
 def create_app(deps: ApiDeps) -> FastAPI:
@@ -142,8 +156,9 @@ def create_app(deps: ApiDeps) -> FastAPI:
 
     @app.post("/api/login")
     def login(body: LoginBody, request: Request):
-        client = request.client.host if request.client else "unknown"
-        if not deps.login_limit.allow(f"{client}|{body.username.lower()}"):
+        name = body.username.lower()
+        ip = client_ip(request, deps.behind_proxy)
+        if not deps.name_limit.allow(name) or not deps.login_limit.allow(f"{ip}|{name}"):
             raise HTTPException(429, "too many sign-in attempts, wait a minute")
         user = deps.users.get(body.username)
         if not check_login(user, body.password):  # same answer for unknown user and bad password

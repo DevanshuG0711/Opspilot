@@ -103,6 +103,46 @@ def test_too_many_sign_in_attempts_are_slowed_down(setup):
     assert codes == [401] * 5 + [429]
 
 
+def proxied(behind_proxy):
+    users = InMemoryUserStore(
+        [User(username="alice", role=Role.APPROVER, password_hash=hash_password(PASSWORD))]
+    )
+    deps = ApiDeps(
+        InMemoryIncidentStore(),
+        users,
+        InMemoryJobQueue(),
+        lambda _t: None,
+        SECRET,
+        behind_proxy=behind_proxy,
+    )
+    return TestClient(create_app(deps))
+
+
+def guess(client, forwarded):
+    body = {"username": "alice", "password": "wrong guess"}
+    return client.post("/api/login", json=body, headers={"X-Forwarded-For": forwarded}).status_code
+
+
+def test_behind_the_proxy_only_the_last_forwarded_ip_counts():
+    client = proxied(behind_proxy=True)
+    # the attacker rotates the fake first entry; the proxy-written last entry stays the same
+    codes = [guess(client, f"10.0.0.{i}, 203.0.113.7") for i in range(6)]
+    assert codes == [401] * 5 + [429]
+    assert guess(client, "198.51.100.9") == 401  # a different real caller is not blocked
+
+
+def test_one_name_is_limited_from_any_number_of_ips():
+    client = proxied(behind_proxy=True)
+    codes = [guess(client, f"203.0.113.{i}") for i in range(11)]
+    assert codes == [401] * 10 + [429]
+
+
+def test_without_a_proxy_the_header_is_ignored():
+    client = proxied(behind_proxy=False)
+    codes = [guess(client, f"203.0.113.{i}") for i in range(6)]
+    assert codes == [401] * 5 + [429]  # all from the same real connection
+
+
 def test_everything_except_login_needs_a_valid_token(setup):
     client, _ = setup
     assert client.get("/api/incidents").status_code == 401

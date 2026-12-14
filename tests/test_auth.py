@@ -68,3 +68,16 @@ def test_rate_limit_counts_per_key_inside_the_window():
     assert limiter.allow("ip-2")  # another key has its own count
     now[0] = 61
     assert limiter.allow("ip-1")  # the window moved on
+
+
+def test_limiter_forgets_old_keys_so_memory_stays_bounded(monkeypatch):
+    from app.api import ratelimit
+
+    monkeypatch.setattr(ratelimit, "MAX_KEYS", 3)
+    now = [0.0]
+    limiter = ratelimit.RateLimiter(5, 60, clock=lambda: now[0])
+    for i in range(4):
+        limiter.allow(f"name-{i}")  # four made-up usernames
+    now[0] = 120.0  # all of them are now older than the window
+    limiter.allow("fresh")
+    assert set(limiter.calls) == {"fresh"}

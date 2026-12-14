@@ -9,6 +9,8 @@ import time
 from collections import defaultdict, deque
 from collections.abc import Callable
 
+MAX_KEYS = 10_000  # past this, keys with no recent calls are forgotten (memory stays bounded)
+
 
 class RateLimiter:
     def __init__(self, limit: int, window: float, clock: Callable[[], float] = time.monotonic):
@@ -19,6 +21,11 @@ class RateLimiter:
     def allow(self, key: str) -> bool:
         now = self.clock()
         with self.lock:
+            if len(self.calls) > MAX_KEYS:  # e.g. an attacker trying millions of usernames
+                cutoff = now - self.window
+                self.calls = defaultdict(
+                    deque, {k: q for k, q in self.calls.items() if q and q[-1] > cutoff}
+                )
             calls = self.calls[key]
             while calls and calls[0] <= now - self.window:
                 calls.popleft()  # forget calls older than the window
