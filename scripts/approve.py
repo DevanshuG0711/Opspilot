@@ -18,9 +18,9 @@ from langgraph.types import Command
 
 from app.adapters.executor.local import LocalExecutor, LocalPlatform
 from app.agents.execution import make_execute
-from app.agents.supervisor import build_supervisor
 from app.core.config import get_settings
 from app.persistence.checkpointer import open_checkpointer
+from app.services.investigation import build_resume_graph
 
 parser = argparse.ArgumentParser()
 parser.add_argument("thread_id")
@@ -35,24 +35,10 @@ if not settings.database_url:
     sys.exit("DATABASE_URL is not set: paused runs only survive in Postgres")
 
 
-def not_on_resume(*_args):
-    raise RuntimeError("only human_approval runs on resume; nothing else may run here")
-
-
 with open_checkpointer(settings.database_url.get_secret_value()) as saver:
     config = {"configurable": {"thread_id": args.thread_id}}
-    graph = build_supervisor(
-        not_on_resume,
-        not_on_resume,
-        critique=not_on_resume,
-        checkpointer=saver,
-        finalize=not_on_resume,
-        gate=not_on_resume,
-        human_approval=True,
-        execute=make_execute(LocalExecutor(LocalPlatform.from_settings(settings)))
-        if args.execute
-        else None,
-    )
+    executor = LocalExecutor(LocalPlatform.from_settings(settings)) if args.execute else None
+    graph = build_resume_graph(saver, make_execute(executor) if executor else None)
     state = graph.get_state(config)
     if state.next != ("human_approval",):
         sys.exit(f"thread {args.thread_id!r} is not waiting for approval (next: {state.next})")

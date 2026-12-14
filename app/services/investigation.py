@@ -15,6 +15,25 @@ from app.tools.runbook_tools import make_runbook_tools
 from app.tools.telemetry_tools import make_telemetry_tools
 
 
+def _not_on_resume(*_args):
+    raise RuntimeError("on resume only human_approval and execute_action may run")
+
+
+def build_resume_graph(checkpointer, execute=None):
+    """What a resume needs: the paused human_approval node and execute_action. The investigation
+    is not redone, so every other step gets a placeholder that must never be called."""
+    return build_supervisor(
+        _not_on_resume,
+        _not_on_resume,
+        critique=_not_on_resume,
+        checkpointer=checkpointer,
+        finalize=_not_on_resume,
+        gate=_not_on_resume,
+        human_approval=True,
+        execute=execute,
+    )
+
+
 def build_investigation(
     model,
     telemetry: TelemetryReader,

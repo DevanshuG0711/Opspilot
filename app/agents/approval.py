@@ -16,6 +16,7 @@ def approval_request(state: dict) -> dict:
     report = state["report"]
     verdict = state.get("verdict")
     return {
+        "kind": "ops_action",  # what is being decided; R6 adds "code_fix" (a pull request)
         "question": "Approve this action? Resume with approved=true/false and your name.",
         "action": report["action"],
         "root_cause_service": report["root_cause_service"],

@@ -1,0 +1,237 @@
+"use strict";
+// OpsPilot web page (R3c). Everything shown here comes from incidents, logs and LLM reports,
+// and anyone who can send a request to the app can influence log text (it may contain
+// "<script>"). So text only ever reaches the page through textContent, never innerHTML.
+// The sign-in token lives only in memory: closing or reloading the tab signs you out.
+
+let token = null;
+let me = null;
+
+const $ = (id) => document.getElementById(id);
+
+function el(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  if (className) node.className = className;
+  return node;
+}
+
+function when(iso) {
+  return iso ? iso.replace("T", " ").slice(0, 19) : "-";
+}
+
+async function api(path, options = {}) {
+  const headers = { "Content-Type": "application/json" };
+  if (token) headers.Authorization = "Bearer " + token;
+  const response = await fetch(path, { ...options, headers });
+  const body = await response.json().catch(() => ({}));
+  if (response.status === 401 && token) {
+    signOut("Your sign-in expired. Please sign in again.");
+  }
+  if (!response.ok) {
+    // FastAPI sends a list of problems for a malformed body, a sentence otherwise
+    const detail = typeof body.detail === "string" ? body.detail : response.statusText;
+    throw new Error(detail || "request failed");
+  }
+  return body;
+}
+
+function signOut(message) {
+  token = null;
+  me = null;
+  $("app").hidden = true;
+  $("who").hidden = true;
+  $("login").hidden = false;
+  $("login-error").textContent = message || "";
+}
+
+$("login").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  $("login-error").textContent = "";
+  try {
+    const result = await api("/api/login", {
+      method: "POST",
+      body: JSON.stringify({ username: $("username").value, password: $("password").value }),
+    });
+    token = result.access_token;
+    me = result;
+    $("password").value = "";
+    $("login").hidden = true;
+    $("app").hidden = false;
+    $("who").hidden = false;
+    $("who-name").textContent = `${me.username} (${me.role})`;
+    await loadList();
+    const wanted = decodeURIComponent(location.hash.slice(1));
+    if (wanted) await openIncident(wanted); // the link in the email points here
+  } catch (error) {
+    $("login-error").textContent = error.message;
+  }
+});
+
+$("sign-out").addEventListener("click", () => signOut());
+$("refresh").addEventListener("click", () => loadList());
+
+async function loadList() {
+  const items = await api("/api/incidents");
+  const rows = $("incidents");
+  rows.replaceChildren();
+  $("empty").hidden = items.length > 0;
+  for (const item of items) {
+    const row = el("tr");
+    row.append(
+      el("td", item.id),
+      el("td", item.status),
+      el("td", item.services.join(", ")),
+      el("td", item.stage),
+      el("td", when(item.opened_at)),
+    );
+    row.addEventListener("click", () => openIncident(item.id));
+    rows.append(row);
+  }
+}
+
+function section(title) {
+  const box = el("div");
+  box.append(el("h3", title));
+  return box;
+}
+
+function list(items) {
+  const ul = el("ul");
+  for (const item of items) ul.append(el("li", item));
+  return ul;
+}
+
+function facts(pairs) {
+  const dl = el("dl");
+  for (const [term, value] of pairs) {
+    if (value === undefined || value === null || value === "") continue;
+    dl.append(el("dt", term), el("dd", value));
+  }
+  return dl;
+}
+
+async function openIncident(id) {
+  let d;
+  try {
+    d = await api("/api/incidents/" + encodeURIComponent(id));
+  } catch (error) {
+    $("detail").hidden = false;
+    $("detail").replaceChildren(el("p", error.message, "error"));
+    return;
+  }
+  history.replaceState(null, "", "#" + encodeURIComponent(d.id));
+  const box = $("detail");
+  box.hidden = false;
+  box.replaceChildren(el("h2", `Incident ${d.id}`));
+  box.append(
+    facts([
+      ["Status", d.status],
+      ["Services", d.services.join(", ")],
+      ["Where it is", d.stage],
+      ["First failure", when(d.first_seen)],
+      ["Last failure", when(d.last_seen)],
+    ]),
+  );
+
+  const symptoms = section("What users felt");
+  symptoms.append(list(d.symptoms));
+  box.append(symptoms);
+
+  const inv = d.investigation;
+  if (inv && inv.report) {
+    const r = inv.report;
+    const a = r.action;
+    const report = section("OpsPilot's report");
+    report.append(
+      facts([
+        ["Root cause", r.root_cause_service],
+        ["Proposed action", `${a.type} ${a.service}${a.to_version ? " to " + a.to_version : ""}`],
+        ["Why", a.reason],
+        ["Safety gate", inv.decision ? `${inv.decision.status} ${inv.decision.reasons.join("; ")}` : ""],
+      ]),
+      el("h4", "Evidence"),
+      list(r.evidence),
+    );
+    const details = el("details");
+    details.append(el("summary", "Full reasoning"), el("pre", inv.answer));
+    report.append(details);
+    box.append(report);
+  } else {
+    box.append(el("p", "No report yet: the investigation has not finished.", "note"));
+  }
+
+  if (d.decisions.length) {
+    box.append(decisionForm(d));
+  } else if (inv && inv.waiting_for_approval) {
+    box.append(el("p", "Waiting for an approver's decision.", "note"));
+  }
+  if (inv && inv.approval) {
+    const done = section("Decision");
+    const ap = inv.approval;
+    done.append(
+      facts([
+        ["Decision", ap.approved ? "approved" : "rejected"],
+        ["By", ap.by],
+        ["At", when(ap.at)],
+        ["Comment", ap.comment],
+      ]),
+    );
+    if (inv.execution) {
+      const ex = inv.execution;
+      done.append(
+        facts([
+          ["Executed", ex.status],
+          ["Detail", ex.detail],
+          ["Verified", String(ex.verified)],
+          ["Check", ex.verification],
+        ]),
+      );
+    }
+    box.append(done);
+  }
+
+  const signals = section("Everything seen on these services");
+  const table = el("table");
+  const head = el("tr");
+  head.append(el("th", "Service"), el("th", "Signal"), el("th", "What"), el("th", "Count"), el("th", "Triage"));
+  table.append(head);
+  for (const p of d.problems) {
+    const row = el("tr", null, p.decision === "page" ? "page" : "");
+    row.append(el("td", p.service), el("td", p.kind), el("td", p.signature), el("td", p.count), el("td", p.decision));
+    table.append(row);
+  }
+  signals.append(table);
+  box.append(signals);
+}
+
+function decisionForm(d) {
+  const form = el("div", null, "decide");
+  form.append(el("strong", "Your decision"));
+  const comment = el("textarea");
+  comment.maxLength = 500;
+  comment.placeholder = "Comment (optional)";
+  const status = el("p", "", "note");
+  const buttons = el("div", null, "buttons");
+  for (const choice of d.decisions) {
+    const button = el("button", choice.replace("_", " & "), choice);
+    button.type = "button";
+    button.addEventListener("click", async () => {
+      if (!confirm(`${choice} for incident ${d.id}?`)) return;
+      for (const b of buttons.children) b.disabled = true;
+      try {
+        const result = await api(`/api/incidents/${encodeURIComponent(d.id)}/decision`, {
+          method: "POST",
+          body: JSON.stringify({ decision: choice, comment: comment.value }),
+        });
+        status.textContent = `Recorded: ${result.decision} by ${result.by}. A worker carries it out; refresh in a few seconds.`;
+      } catch (error) {
+        status.textContent = error.message;
+        for (const b of buttons.children) b.disabled = false;
+      }
+    });
+    buttons.append(button);
+  }
+  form.append(comment, buttons, status);
+  return form;
+}
