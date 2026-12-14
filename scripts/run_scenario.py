@@ -26,18 +26,13 @@ from app.adapters.llm.factory import build_chat_model
 from app.adapters.runbooks.factory import build_runbook_search
 from app.adapters.telemetry.appinsights import build_appinsights_telemetry
 from app.adapters.telemetry.local import KNOWN_SERVICES, LocalTelemetry
-from app.agents.critic import make_critic
 from app.agents.execution import make_execute
 from app.agents.prompts import INVESTIGATOR_PROMPT
-from app.agents.reporter import make_reporter
-from app.agents.safety_gate import make_gate
-from app.agents.specialists import make_specialist_runner
-from app.agents.supervisor import build_supervisor
-from app.agents.synthesizer import make_synthesizer
 from app.agents.tool_agent import build_agent
 from app.core.config import get_settings
 from app.evals.scoring import score_answer
 from app.persistence.checkpointer import open_checkpointer
+from app.services.investigation import build_investigation
 from app.tools.runbook_tools import make_runbook_tools
 from app.tools.telemetry_tools import make_telemetry_tools
 
@@ -112,14 +107,13 @@ with open_checkpointer(db_url) as checkpointer:
         print("no database: approve now; a paused run would be lost when this script exits")
     print("checkpointer:", type(checkpointer).__name__, "| thread:", thread_id)
     if multi:
-        graph = build_supervisor(
-            make_specialist_runner(model, telemetry_tools, sorted(KNOWN_SERVICES)),
-            make_synthesizer(model, runbook_tools),
-            critique=make_critic(model) if critic else None,
+        graph = build_investigation(
+            model,
+            telemetry,
+            runbooks,
+            KNOWN_SERVICES,
+            critic=critic,
             checkpointer=checkpointer,
-            finalize=make_reporter(model),
-            gate=make_gate(KNOWN_SERVICES, telemetry),
-            human_approval=True,
             execute=execute,
         )
         result = graph.invoke({"alert": alert, "findings": []}, config=config)
