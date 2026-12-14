@@ -1,0 +1,10 @@
+# Allow-list: everything is left out of image builds except what is named below.
+# So .env, logs/, .git, CLAUDE.md and caches can never end up inside an image.
+*
+!pyproject.toml
+!app/
+!scripts/
+!data/
+!fake_services/
+**/__pycache__
+**/*.pyc

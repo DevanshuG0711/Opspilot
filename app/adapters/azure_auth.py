@@ -1,10 +1,14 @@
-"""Azure login for reading App Insights: no keys, no Azure CLI.
+"""Azure login for reading App Insights. Which one depends on where OpsPilot runs:
 
-First run: your browser opens once and you sign in. The token is then kept in an encrypted cache
-(Windows DPAPI: only your Windows user can read it), so later runs sign in silently.
-R4 (on Azure): swap this for ManagedIdentityCredential; callers only see a TokenCredential.
+- Scripts on this laptop: your browser opens once, then the token is kept in an encrypted cache
+  (Windows DPAPI: only your Windows user can read it), so later runs sign in silently.
+- Containers on this laptop (R4a): a service principal (AZURE_CLIENT_ID/SECRET/TENANT_ID) that
+  may only read the one App Insights resource. A container cannot open a browser.
+- Azure Container Apps (R4b): the app's managed identity. No secret exists at all.
+Callers only ever see a TokenCredential.
 """
 
+import os
 from pathlib import Path
 
 # Who signed in last (username + tenant, no token): lets the next run reuse the cached login.
@@ -13,6 +17,23 @@ LOG_ANALYTICS_SCOPE = "https://api.loganalytics.io/.default"
 
 
 def build_credential(tenant_id: str | None = None):
+    from azure.identity import EnvironmentCredential, ManagedIdentityCredential
+
+    if os.getenv("AZURE_CLIENT_SECRET"):
+        return (
+            EnvironmentCredential()
+        )  # reads AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET
+    if os.getenv("IDENTITY_ENDPOINT"):  # set by Azure when the app has a managed identity
+        return ManagedIdentityCredential(client_id=os.getenv("AZURE_CLIENT_ID"))
+    if os.getenv("OPSPILOT_NO_BROWSER"):  # set in containers: fail now, not after a 5 min wait
+        raise RuntimeError(
+            "no Azure sign-in for this container: set AZURE_CLIENT_ID, AZURE_CLIENT_SECRET and "
+            "AZURE_TENANT_ID in .env (service principal), or give the app a managed identity"
+        )
+    return browser_credential(tenant_id)
+
+
+def browser_credential(tenant_id: str | None = None):
     from azure.identity import (
         AuthenticationRecord,
         InteractiveBrowserCredential,

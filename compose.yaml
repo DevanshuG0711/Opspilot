@@ -1,6 +1,30 @@
-# Local development stack. For now only Postgres (R2b); the services and OpsPilot join in R3.
-#   start: docker compose up -d --wait      stop: docker compose stop      status: docker compose ps
+# Local stack. Postgres always; with the "app" profile also the fake services and OpsPilot
+# (api, worker, watch) as containers (R4a). Start a scenario with: python scripts/stack.py up <name>
+#   only Postgres: docker compose up -d --wait        status: docker compose ps
+# Secrets: each container gets ONLY the variables listed under it, filled from .env by compose.
+# Never run `docker compose config`: it prints them. `docker inspect` shows them too.
 name: opspilot
+
+x-opspilot: &opspilot # shared by api, worker and watch
+  build: .
+  image: opspilot:local
+  profiles: [app]
+  read_only: true # the container cannot change its own files
+  tmpfs: [/tmp]
+  restart: unless-stopped
+  environment: &no-browser
+    OPSPILOT_NO_BROWSER: "1" # a container cannot open a browser to sign in to Azure
+  depends_on:
+    postgres: { condition: service_healthy }
+
+x-fake: &fake # shared by the two fake services
+  build: { context: ., dockerfile: fake_services/Dockerfile }
+  image: opspilot-fake-services:local
+  profiles: [app]
+  read_only: true
+  tmpfs: [/tmp]
+  restart: unless-stopped
+  mem_limit: 256m
 
 services:
   postgres:
@@ -19,6 +43,101 @@ services:
       timeout: 3s
       retries: 10
     restart: unless-stopped # comes back by itself when Docker Desktop starts
+
+  # ---- the customer's app (fake services); versions and faults come from scripts/stack.py ----
+  payments-api:
+    <<: *fake
+    command: ["uvicorn", "fake_services.payments_api.main:app", "--host", "0.0.0.0", "--port", "8002"]
+    environment:
+      SERVICE_VERSION: ${PAYMENTS_VERSION:-v1.4.1}
+      FAULT_MODE: ${PAYMENTS_FAULT:-none}
+      EXTRA_FAULTS: ${PAYMENTS_EXTRA:-}
+      APPLICATIONINSIGHTS_CONNECTION_STRING: ${APPLICATIONINSIGHTS_CONNECTION_STRING:-}
+      OTEL_BSP_SCHEDULE_DELAY: "1000" # send telemetry every 1-10 s instead of 5-60 s
+      OTEL_BLRP_SCHEDULE_DELAY: "1000"
+      OTEL_METRIC_EXPORT_INTERVAL: "10000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  orders-api:
+    <<: *fake
+    command: ["uvicorn", "fake_services.orders_api.main:app", "--host", "0.0.0.0", "--port", "8001"]
+    environment:
+      SERVICE_VERSION: ${ORDERS_VERSION:-v2.3.0}
+      FAULT_MODE: ${ORDERS_FAULT:-none}
+      EXTRA_FAULTS: ${ORDERS_EXTRA:-}
+      PAYMENTS_URL: http://payments-api:8002 # the other container, by name
+      APPLICATIONINSIGHTS_CONNECTION_STRING: ${APPLICATIONINSIGHTS_CONNECTION_STRING:-}
+      OTEL_BSP_SCHEDULE_DELAY: "1000"
+      OTEL_BLRP_SCHEDULE_DELAY: "1000"
+      OTEL_METRIC_EXPORT_INTERVAL: "10000"
+    ports:
+      - "127.0.0.1:8001:8001" # scripts/traffic.py sends orders here
+    depends_on:
+      payments-api: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # ---- OpsPilot ----
+  api: # the web page + API: needs the database and the token secret, no LLM or Azure keys
+    <<: *opspilot
+    command: ["python", "scripts/api.py", "--host", "0.0.0.0"]
+    mem_limit: 384m
+    environment:
+      <<: *no-browser
+      DATABASE_URL: postgresql://opspilot:opspilot@postgres:5432/opspilot
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+    ports:
+      - "127.0.0.1:8000:8000" # this laptop only
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  worker: # investigations (LLM, runbooks, App Insights) and emails; no --execute until R4c
+    <<: *opspilot
+    command: ["python", "scripts/worker.py"]
+    mem_limit: 768m
+    environment:
+      <<: *no-browser
+      DATABASE_URL: postgresql://opspilot:opspilot@postgres:5432/opspilot
+      OPSPILOT_SCENARIO: ${OPSPILOT_SCENARIO:-}
+      LLM_PROVIDER: ${LLM_PROVIDER:-}
+      LLM_MAX_RETRIES: ${LLM_MAX_RETRIES:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-}
+      AZURE_OPENAI_BASE_URL: ${AZURE_OPENAI_BASE_URL:-}
+      AZURE_OPENAI_API_KEY: ${AZURE_OPENAI_API_KEY:-}
+      AZURE_OPENAI_DEPLOYMENT: ${AZURE_OPENAI_DEPLOYMENT:-}
+      AZURE_OPENAI_EMBEDDING_DEPLOYMENT: ${AZURE_OPENAI_EMBEDDING_DEPLOYMENT:-}
+      COSMOS_ENDPOINT: ${COSMOS_ENDPOINT:-}
+      COSMOS_KEY: ${COSMOS_KEY:-}
+      COSMOS_DATABASE: ${COSMOS_DATABASE:-}
+      APPINSIGHTS_RESOURCE_ID: ${APPINSIGHTS_RESOURCE_ID:-}
+      AZURE_TENANT_ID: ${AZURE_TENANT_ID:-}
+      AZURE_CLIENT_ID: ${AZURE_CLIENT_ID:-}
+      AZURE_CLIENT_SECRET: ${AZURE_CLIENT_SECRET:-}
+      LOGIC_APP_URL: ${LOGIC_APP_URL:-}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
+
+  watch: # exactly ONE copy (no lock yet): reads App Insights, queues investigations
+    <<: *opspilot
+    command: ["python", "scripts/watch.py", "--investigate", "--every", "120"]
+    mem_limit: 384m
+    environment:
+      <<: *no-browser
+      DATABASE_URL: postgresql://opspilot:opspilot@postgres:5432/opspilot
+      APPINSIGHTS_RESOURCE_ID: ${APPINSIGHTS_RESOURCE_ID:-}
+      AZURE_TENANT_ID: ${AZURE_TENANT_ID:-}
+      AZURE_CLIENT_ID: ${AZURE_CLIENT_ID:-}
+      AZURE_CLIENT_SECRET: ${AZURE_CLIENT_SECRET:-}
 
 volumes:
   pgdata:

@@ -19,6 +19,8 @@ from app.persistence.stores import open_stores
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--port", type=int, default=8000)
+# in a container 0.0.0.0 is needed; compose still publishes it on 127.0.0.1 of this laptop only
+parser.add_argument("--host", default="127.0.0.1")
 args = parser.parse_args()
 
 settings = get_settings()
@@ -38,5 +40,5 @@ with open_stores(settings.database_url.get_secret_value()) as db:
         investigation=lambda thread_id: read_investigation(db.saver, thread_id),
         jwt_secret=secret,
     )
-    # 127.0.0.1: reachable from this laptop only, not from the office network
-    uvicorn.run(create_app(deps), host="127.0.0.1", port=args.port)
+    # default 127.0.0.1: reachable from this laptop only, not from the office network
+    uvicorn.run(create_app(deps), host=args.host, port=args.port)

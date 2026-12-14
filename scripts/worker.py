@@ -51,7 +51,8 @@ WORKER = f"{socket.gethostname()}-{os.getpid()}"
 
 
 def running_scenario() -> str | None:
-    return LocalPlatform().load().get("scenario")
+    """Which fake scenario runs: set by scripts/stack.py in Docker, else the local platform."""
+    return os.getenv("OPSPILOT_SCENARIO") or LocalPlatform().load().get("scenario")
 
 
 def deploys_file() -> Path:
