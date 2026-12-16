@@ -9,6 +9,7 @@ from langgraph.checkpoint.postgres import PostgresSaver
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
+from app.persistence.executions import PostgresExecutionLedger
 from app.persistence.incidents import PostgresIncidentStore
 from app.persistence.jobs import PostgresJobQueue
 from app.persistence.users import PostgresUserStore
@@ -20,6 +21,7 @@ class Stores:
     users: PostgresUserStore
     jobs: PostgresJobQueue
     saver: PostgresSaver  # LangGraph checkpoints: the investigations themselves
+    executions: PostgresExecutionLedger  # R4c: at most once per approved action
 
 
 @contextmanager
@@ -42,4 +44,5 @@ def open_stores(database_url: str, size: int = 4) -> Iterator[Stores]:
             PostgresUserStore(pool.connection),
             PostgresJobQueue(pool.connection),
             saver,
+            PostgresExecutionLedger(pool.connection),
         )

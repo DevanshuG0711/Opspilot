@@ -24,6 +24,7 @@ dependencies = [
     "azure-monitor-query",  # OpsPilot reads App Insights with KQL (R1b)
     "azure-identity",  # az login locally, Managed Identity on Azure
     "pyjwt",  # R3: signed login tokens
+    "azure-mgmt-appcontainers",  # R4c: Container Apps revisions (deploy history, rollback)
 ]
 
 [project.optional-dependencies]

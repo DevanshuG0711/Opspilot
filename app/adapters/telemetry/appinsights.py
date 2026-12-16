@@ -2,7 +2,7 @@
 so the agents do not change: they cannot tell files from the cloud.
 
 Logs come from `traces`, metrics from `requests` + `customMetrics`. App Insights does not know
-about deploys, so deploy history still comes from a file (R4: Container Apps revisions).
+about deploys: deploy history comes from a file, or (R4c) from Container Apps revisions.
 """
 
 import json
@@ -37,6 +37,7 @@ GAUGES = """customMetrics
 | summarize arg_max(timestamp, value), peak = max(value) by name"""
 
 RunQuery = Callable[[str], list[dict]]  # KQL text -> rows as dicts (window fixed)
+Deploys = Callable[[str], list[dict]]  # service -> its deploy records, oldest first
 RunWindowQuery = Callable[[str, datetime, datetime], list[dict]]  # KQL, start, end -> rows
 
 
@@ -71,9 +72,10 @@ def as_dict(value) -> dict:
 class AppInsightsTelemetry:
     """TelemetryReader backed by App Insights. Read-only: it only ever runs KQL queries."""
 
-    def __init__(self, run_query: RunQuery, deploys_file: Path, window: str = ""):
+    def __init__(self, run_query: RunQuery, deploys: Path | Deploys, window: str = ""):
         self.run_query = run_query
-        self.deploys_file = Path(deploys_file)
+        # a scenario file, or any function service -> deploy records (R4c: revisions)
+        self.deploys = file_deploys(deploys) if isinstance(deploys, str | Path) else deploys
         self.window = window  # shown to the agent, e.g. "2026-12-10 08:00 to 08:30 UTC"
 
     def _check(self, service: str) -> None:
@@ -120,13 +122,22 @@ class AppInsightsTelemetry:
         return snapshot
 
     def get_deploys(self, service: str) -> list[dict]:
-        self._check(service)
-        lines = self.deploys_file.read_text(encoding="utf-8").splitlines()
+        self._check(service)  # before any file read or Azure call
+        return self.deploys(service)
+
+
+def file_deploys(path: Path | str) -> Deploys:
+    """Deploy history from a JSON-lines file (local scenarios)."""
+
+    def read(service: str) -> list[dict]:
+        lines = Path(path).read_text(encoding="utf-8").splitlines()
         return [d for d in map(json.loads, filter(str.strip, lines)) if d["service"] == service]
+
+    return read
 
 
 def build_appinsights_telemetry(
-    settings, deploys_file: Path, start: datetime, end: datetime
+    settings, deploys: Path | Deploys, start: datetime, end: datetime
 ) -> AppInsightsTelemetry:
     """Wire the real thing: browser sign-in once, then a cached login (app/adapters/azure_auth.py).
     No keys involved."""
@@ -136,4 +147,4 @@ def build_appinsights_telemetry(
 
     credential = build_credential(settings.azure_tenant_id)
     run = make_query_runner(credential, settings.appinsights_resource_id, start, end)
-    return AppInsightsTelemetry(run, deploys_file, f"{start:%Y-%m-%d %H:%M} to {end:%H:%M} UTC")
+    return AppInsightsTelemetry(run, deploys, f"{start:%Y-%m-%d %H:%M} to {end:%H:%M} UTC")

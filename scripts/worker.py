@@ -6,6 +6,9 @@
 Usage:
     python scripts/worker.py [--once] [--execute] [--critic] [--every SECONDS]
     --once: run every job that is due, then stop.
+PLATFORM=containerapps (R4c): deploy history from Container Apps revisions, and --execute acts
+there (rollback = an earlier revision's containers, restart = restart the live revision).
+Otherwise the local platform and the running scenario's deploys file.
 Several workers may run at once: each job is taken by exactly one (FOR UPDATE SKIP LOCKED).
 A job that crashes is retried later; each handler checks first what was already done, so a
 retry continues the work instead of doing it twice.
@@ -82,8 +85,19 @@ def make_handlers(db, notifier):
     from app.adapters.runbooks.factory import build_runbook_search
 
     model, runbooks = build_chat_model(settings), build_runbook_search(settings)
-    executor = LocalExecutor(LocalPlatform.from_settings(settings)) if args.execute else None
+    azure = None
+    if settings.platform == "containerapps":
+        from app.adapters.executor.container_apps import ContainerAppsExecutor, build_container_apps
+
+        azure = build_container_apps(settings)
+    if not args.execute:
+        executor = None
+    elif azure:
+        executor = ContainerAppsExecutor(azure, db.executions, KNOWN_SERVICES)
+    else:
+        executor = LocalExecutor(LocalPlatform.from_settings(settings))
     execute = make_execute(executor) if executor else None
+    deploys = azure.deploys if azure else None  # None: the running scenario's file
 
     def queue_email(incident_id: str) -> None:
         db.jobs.enqueue("notify", {"incident_id": incident_id}, dedup_key=f"notify:{incident_id}")
@@ -92,7 +106,7 @@ def make_handlers(db, notifier):
         record = db.incidents.get(payload["incident_id"])
         config = {"configurable": {"thread_id": record.thread_id or record.id}}
         start, end = record.first_seen - timedelta(minutes=10), datetime.now(UTC)
-        telemetry = build_appinsights_telemetry(settings, deploys_file(), start, end)
+        telemetry = build_appinsights_telemetry(settings, deploys or deploys_file(), start, end)
         graph = build_investigation(
             model, telemetry, runbooks, KNOWN_SERVICES, critic=args.critic, checkpointer=db.saver
         )
@@ -147,7 +161,10 @@ with open_stores(settings.database_url.get_secret_value()) as db:
         if job.kind == "investigate":  # a human must still hear about the incident
             queue_email(job.payload["incident_id"])
 
-    print(f"worker {WORKER}: execute={args.execute}, emails via {BASE_URL}")
+    print(
+        f"worker {WORKER}: execute={args.execute}, platform={settings.platform},"
+        f" emails via {BASE_URL}"
+    )
     try:
         while True:
             job = run_one(db.jobs, handlers, WORKER, on_give_up=give_up)

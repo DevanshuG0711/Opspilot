@@ -86,6 +86,22 @@ def test_deploys_still_come_from_the_file(telemetry):
     assert telemetry.get_deploys("orders-api") == [{"service": "orders-api", "version": "v2.3.0"}]
 
 
+def test_deploys_can_come_from_any_source_but_names_are_checked_first():
+    asked = []
+
+    def revisions(service):  # R4c: Container Apps revisions in Azure
+        asked.append(service)
+        return [{"service": service, "version": "v1.4.2"}]
+
+    telemetry = AppInsightsTelemetry(FakeAppInsights(), revisions)
+    assert telemetry.get_deploys("payments-api") == [
+        {"service": "payments-api", "version": "v1.4.2"}
+    ]
+    with pytest.raises(ValueError):
+        telemetry.get_deploys("../secrets")
+    assert asked == ["payments-api"]  # the bad name never reached Azure
+
+
 def test_unknown_or_tricky_names_never_reach_kql(telemetry):
     for bad in ("billing-api", "payments-api' | union secrets | where '1'=='1", "../x"):
         with pytest.raises(ValueError):

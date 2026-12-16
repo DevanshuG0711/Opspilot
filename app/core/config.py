@@ -32,6 +32,11 @@ class Settings(BaseSettings):
     logic_app_url: SecretStr | None = None
     # R3: where people open OpsPilot's web page (the link in emails).
     public_base_url: str | None = None  # None -> http://127.0.0.1:8000
+    # R4c: where the fake services run. "local" = processes on this laptop (deploys from the
+    # scenario file); "containerapps" = Azure (deploy history and actions via revisions).
+    platform: str = "local"
+    azure_subscription_id: str | None = None  # not a secret: access comes from roles
+    container_apps_resource_group: str | None = None
 
 
 def get_settings() -> Settings:
