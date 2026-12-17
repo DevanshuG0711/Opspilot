@@ -35,6 +35,8 @@ testpaths = ["tests"]
 
 [tool.ruff]
 line-length = 100
+# The customer's code (R5) is data, not ours: never reformat it (answer keys name its lines).
+extend-exclude = ["data/customer_code"]
 
 [tool.setuptools.packages.find]
 include = ["app*", "fake_services*"]
