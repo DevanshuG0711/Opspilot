@@ -9,7 +9,7 @@ from typing import Literal, TypedDict
 
 from pydantic import ValidationError
 
-from app.domain.actions import ActionType, IncidentReport, ProposedAction
+from app.domain.actions import ActionReport, ActionType, ProposedAction
 from app.tools.interfaces import TelemetryReader
 
 DASHES = "‐‑‒–—−"
@@ -47,7 +47,7 @@ def check_action(
     report: dict, known_services: Iterable[str], telemetry: TelemetryReader
 ) -> GateDecision:
     try:
-        parsed = IncidentReport.model_validate(report)
+        parsed = ActionReport.model_validate(report)  # the action part: old reports pass too
     except ValidationError as exc:  # e.g. an action type outside the catalog
         return {"status": "blocked", "reasons": [f"report breaks the schema: {exc.errors()[0]}"]}
 

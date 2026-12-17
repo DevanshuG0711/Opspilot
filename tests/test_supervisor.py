@@ -160,3 +160,38 @@ def test_safety_gate_checks_the_final_report():
 def test_gate_without_a_report_is_a_wiring_error():
     with pytest.raises(ValueError, match="finalize"):
         build_supervisor(Recorder().specialist, Recorder().synthesize, gate=lambda r: {})
+
+
+# --- R5 code specialist ---
+
+
+def test_code_is_read_after_all_specialists_and_before_the_draft():
+    rec, seen = Recorder(), []
+
+    def investigate_code(alert, findings):
+        seen.append(sorted(f["specialist"] for f in findings))
+        return "config: payments-api app/config.py:6"
+
+    graph = build_supervisor(rec.specialist, rec.synthesize, investigate_code=investigate_code)
+    result = graph.invoke({"alert": "orders-api 502", "findings": []})
+    assert seen == [sorted(SPECIALISTS)]  # it saw every specialist's findings
+    assert result["findings"][-1] == {
+        "specialist": "code",
+        "summary": "config: payments-api app/config.py:6",
+    }
+    assert result["answer"] == "draft 1 from 4 findings"
+
+
+def test_code_is_read_once_even_when_the_critic_asks_for_more():
+    rec, calls = Recorder(), []
+    critic = scripted_critic(
+        verdict(False, "check logs", [{"specialist": "logs", "question": "which code?"}]),
+        verdict(True),
+    )
+    graph = build_supervisor(
+        rec.specialist, rec.synthesize, critic, investigate_code=lambda a, f: calls.append(1) or "c"
+    )
+    result = graph.invoke({"alert": "x", "findings": []})
+    assert result["rounds"] == 2 and ("logs", "which code?") in rec.specialist_calls
+    assert len(calls) == 1
+    assert [f["specialist"] for f in result["findings"]].count("code") == 1

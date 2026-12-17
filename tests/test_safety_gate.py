@@ -33,6 +33,17 @@ def test_investigate_needs_nothing():
     assert gate(report("investigate_further")) == {"status": "no_action", "reasons": []}
 
 
+def test_reports_with_and_without_r5_code_fields_are_both_checked():
+    # report() has no code fields, like reports saved before R5: the gate only needs the action
+    old = gate(report("restart"))
+    location = {"service": "payments-api", "file": "app/charges.py", "line": 51, "reason": "x"}
+    new = gate(
+        report("restart")
+        | {"cause_class": "code", "change_code": True, "code_locations": [location]}
+    )
+    assert old == new == {"status": "needs_approval", "reasons": []}
+
+
 def test_a_valid_write_action_goes_to_a_human():
     assert gate(report("restart"))["status"] == "needs_approval"
     assert gate(report("free_disk_space"))["status"] == "needs_approval"

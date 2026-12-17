@@ -4,9 +4,11 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
+from app.adapters.code.local import LocalCodeSnapshots
 from app.adapters.llm.factory import build_chat_model
 from app.adapters.runbooks.factory import build_runbook_search
 from app.adapters.telemetry.local import KNOWN_SERVICES, LocalTelemetry
+from app.agents.code_specialist import make_code_investigator
 from app.agents.critic import make_critic
 from app.agents.prompts import INVESTIGATOR_PROMPT
 from app.agents.reporter import make_reporter
@@ -23,6 +25,7 @@ from app.tools.telemetry_tools import make_telemetry_tools
 # --live: benchmark the App Insights snapshots (scripts/record_live.py) instead of local files
 LIVE = "--live" in sys.argv
 SCENARIOS = Path("data/live_scenarios" if LIVE else "data/scenarios")
+CODE_ROOT = Path("data/customer_code")  # --code: the customer's source, one folder per version
 RUNS_PER_SCENARIO = 3
 MAX_STEPS = 10
 PAUSE_SECONDS = 5  # breathing room between runs so the per-minute LLM limit can refill
@@ -60,9 +63,11 @@ def make_agent_runner(settings):
     return run, type(runbooks).__name__
 
 
-def make_multi_runner(settings, with_critic: bool = False):
-    """Supervisor + 3 parallel specialists + synthesizer (Step 3), optionally + critic (Step 4)."""
+def make_multi_runner(settings, with_critic: bool = False, with_code: bool = False):
+    """Supervisor + 3 parallel specialists + synthesizer (Step 3), optionally + critic (Step 4),
+    optionally + the code specialist (R5, --code)."""
     model = build_chat_model(settings)
+    code = LocalCodeSnapshots(CODE_ROOT, KNOWN_SERVICES) if with_code else None
     runbooks = build_runbook_search(settings)
     synthesize = make_synthesizer(model, make_runbook_tools(runbooks))
     critique = make_critic(model) if with_critic else None
@@ -72,7 +77,19 @@ def make_multi_runner(settings, with_critic: bool = False):
         tools = make_telemetry_tools(LocalTelemetry(folder))
         specialists = make_specialist_runner(model, tools, sorted(KNOWN_SERVICES))
         gate = make_gate(KNOWN_SERVICES, LocalTelemetry(folder))
-        graph = build_supervisor(specialists, synthesize, critique, finalize=finalize, gate=gate)
+        investigate_code = (
+            make_code_investigator(model, code, LocalTelemetry(folder), sorted(KNOWN_SERVICES))
+            if code
+            else None
+        )
+        graph = build_supervisor(
+            specialists,
+            synthesize,
+            critique,
+            finalize=finalize,
+            gate=gate,
+            investigate_code=investigate_code,
+        )
         result = graph.invoke({"alert": json.dumps(alert), "findings": []})
         report = {**result["report"], "gate": result["decision"]}  # saved together in the row
         if "verdict" not in result:
@@ -101,7 +118,9 @@ if mode == "agent":
     run, runbooks_used = make_agent_runner(settings)
     runs = RUNS_PER_SCENARIO
 elif mode in ("multi", "critic"):
-    run, runbooks_used = make_multi_runner(settings, with_critic=mode == "critic")
+    run, runbooks_used = make_multi_runner(
+        settings, with_critic=mode == "critic", with_code="--code" in sys.argv
+    )
     runs = RUNS_PER_SCENARIO
 else:
     run, runbooks_used = dumb_baseline, None
@@ -150,7 +169,9 @@ print(f"runs scored: {len(scored)}, runs failed: {failed}")
 out = Path("benchmarks")
 out.mkdir(exist_ok=True)
 stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
-path = out / f"{mode}{'-live' if LIVE else ''}-{stamp}.json"
+path = (
+    out / f"{mode}{'-code' if '--code' in sys.argv else ''}{'-live' if LIVE else ''}-{stamp}.json"
+)
 report = {
     "mode": mode,
     "data": "App Insights snapshots" if LIVE else "local files",

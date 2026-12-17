@@ -8,6 +8,9 @@ START --Send x3--> specialist ---> synthesize ---> critic --approved / round cap
                                                         ^                         needs_approval
                                                         +------- human_approval <-----+
                                                         +-- execute_action <- approved
+code (optional, R5) sits between specialist and synthesize: once the 3 specialists are done it
+reads the running source code, starting from their findings (error text -> code line). It runs
+once per investigation; on a critic follow-up round it is a no-op.
 finalize (optional) turns the last answer into a structured report (app/domain/actions.py).
 safety_gate (optional, needs finalize) checks the report's action with plain-code rules.
 human_approval (optional, needs the gate and a checkpointer) pauses the graph with interrupt()
@@ -73,6 +76,7 @@ class SpecialistInput(TypedDict):
 RunSpecialist = Callable[[str, str, str], str]  # (name, alert, question) -> summary
 Synthesize = Callable[[str, list[Finding], str], str]  # (alert, findings, feedback) -> answer
 Critique = Callable[[str, list[Finding], str], Verdict]  # (alert, findings, answer) -> verdict
+InvestigateCode = Callable[[str, list[Finding]], str]  # (alert, findings) -> code summary
 Finalize = Callable[[str], dict]  # (answer) -> IncidentReport as a dict
 Execute = Callable[[dict, str], Execution]  # (action, idempotency key) -> what happened
 
@@ -87,6 +91,7 @@ def build_supervisor(
     gate: Gate | None = None,
     human_approval: bool = False,
     execute: Execute | None = None,
+    investigate_code: InvestigateCode | None = None,
 ):
     if gate and not finalize:
         raise ValueError("the safety gate checks the structured report: pass finalize too")
@@ -108,6 +113,12 @@ def build_supervisor(
         if task["question"]:
             finding["question"] = task["question"]
         return {"findings": [finding]}
+
+    def code_node(state: InvestigationState) -> dict:
+        if any(f["specialist"] == "code" for f in state["findings"]):
+            return {}  # a critic follow-up round: the code was already read
+        summary = investigate_code(state["alert"], state["findings"])
+        return {"findings": [{"specialist": "code", "summary": summary}]}
 
     def synthesize_node(state: InvestigationState) -> dict:
         verdict = state.get("verdict")
@@ -157,7 +168,12 @@ def build_supervisor(
     graph.add_node("specialist", specialist)
     graph.add_node("synthesize", synthesize_node)
     graph.add_conditional_edges(START, dispatch, ["specialist"])
-    graph.add_edge("specialist", "synthesize")  # waits for all parallel runs to finish
+    if investigate_code:  # waits for all parallel runs, then reads code from their findings
+        graph.add_node("code", code_node)
+        graph.add_edge("specialist", "code")
+        graph.add_edge("code", "synthesize")
+    else:
+        graph.add_edge("specialist", "synthesize")  # waits for all parallel runs to finish
     if finalize:
         graph.add_node("finalize", finalize_node)
         if gate:

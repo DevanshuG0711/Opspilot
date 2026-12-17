@@ -26,7 +26,37 @@ class ProposedAction(BaseModel):
     reason: str = Field(description="One sentence: the evidence that justifies this action")
 
 
-class IncidentReport(BaseModel):
+class ActionReport(BaseModel):
+    """What the safety gate, approval and executor need. Reports saved before R5 have only this."""
+
     root_cause_service: str = Field(description="The service whose own fault caused the incident")
     evidence: list[str] = Field(description="Exact values quoted from the answer (codes, errors)")
     action: ProposedAction
+
+
+class CauseClass(StrEnum):
+    """What kind of fault it is (R5): decides whether a code change is the long-term fix."""
+
+    CODE = "code"  # a bug in the source code
+    CONFIG = "config"  # a wrong or missing setting value (in a config file or the environment)
+    INFRA = "infra"  # the platform or its resources: disk, CPU, network, the host
+    DEPENDENCY = "dependency"  # something outside our services: an external API, a slow upstream
+    FLAKY = "flaky"  # transient, nothing to fix
+    UNKNOWN = "unknown"  # the evidence does not say
+
+
+class CodeLocation(BaseModel):
+    service: str = Field(description="Whose code it is, e.g. payments-api")
+    file: str = Field(description="Path inside that service's code, e.g. app/config.py")
+    line: int = Field(description="Line number in the running version")
+    reason: str = Field(description="One sentence: why this line matters for the incident")
+
+
+class IncidentReport(ActionReport):
+    """The full report the reporter extracts. Read-only code findings (R5): never a patch."""
+
+    cause_class: CauseClass = Field(description="What kind of fault caused the incident")
+    change_code: bool = Field(description="True only if the source code must change for good")
+    code_locations: list[CodeLocation] = Field(
+        description="Source lines involved, at most 3, from the answer; empty if none"
+    )
