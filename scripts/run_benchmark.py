@@ -18,7 +18,7 @@ from app.agents.supervisor import build_supervisor
 from app.agents.synthesizer import make_synthesizer
 from app.agents.tool_agent import build_agent
 from app.core.config import get_settings
-from app.evals.scoring import MAX_SCORE, score_answer
+from app.evals.scoring import MAX_SCORE, score_answer, score_code, summarize_code
 from app.tools.runbook_tools import make_runbook_tools
 from app.tools.telemetry_tools import make_telemetry_tools
 
@@ -107,7 +107,18 @@ def row_text(r: dict) -> str:
     report = r.get("report") or {}
     proposed = report["action"]["type"] if report else "-"
     gate = report.get("gate", {}).get("status", "-")
-    return f"{head}  {tail} {r['mentioned_red_herring']!s:7} {proposed:20} {gate}"
+    code = r.get("code")  # R5: class / change-code / location, when the report has them
+    marks = (
+        ""
+        if not code
+        else " "
+        + "".join(
+            "-" if code[k] is None else "y" if code[k] else "n"
+            for k in ("class_ok", "change_ok", "location_ok")
+        )
+        + f" {code['cause_class']}"
+    )
+    return f"{head}  {tail} {r['mentioned_red_herring']!s:7} {proposed:20} {gate}{marks}"
 
 
 settings = get_settings()
@@ -146,14 +157,16 @@ for folder in folders:
             rows.append({**base, "failed": True, "error": str(exc)[:300]})
             print(f"  {folder.name} run {i + 1}: FAILED", flush=True)
             continue
-        scored_row = score_answer(text, answer, report)
+        scored_row = score_answer(text, answer, report) | {"code": score_code(report, answer)}
         rows.append(
             {**base, "failed": False, "steps": steps, "answer_text": text, "report": report}
             | scored_row
         )
         print(f"  {folder.name} run {i + 1}: score {scored_row['score']}", flush=True)
 
-print("scenario            run steps score  service evidence action herring proposed  gate")
+print(
+    "scenario            run steps score  service evidence action herring proposed  gate  code(class,change,line)"
+)
 for r in rows:
     if r["failed"]:
         print(f"{r['scenario']:18} {r['run']:>3}  FAILED (not scored): {r['error'][:50]}")
@@ -165,6 +178,9 @@ failed = len(rows) - len(scored)
 average = sum(r["score"] for r in scored) / len(scored) if scored else 0.0
 print(f"\nmode={mode} average score: {average:.1f} / {MAX_SCORE:.0f}")
 print(f"runs scored: {len(scored)}, runs failed: {failed}")
+code_summary = summarize_code([r["code"] for r in scored])
+if code_summary["runs"]:  # class / change / location: right out of applicable runs
+    print("code (class / change / location):", code_summary)
 
 out = Path("benchmarks")
 out.mkdir(exist_ok=True)
@@ -178,6 +194,7 @@ report = {
     "provider": settings.llm_provider,
     "runbooks": runbooks_used,
     "average": round(average, 2),
+    "code": code_summary,
     "runs_failed": failed,
     "rows": rows,
 }

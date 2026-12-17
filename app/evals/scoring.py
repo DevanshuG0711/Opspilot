@@ -101,3 +101,57 @@ def score_answer(final_text: str, answer: dict, report: dict | None = None) -> d
         "action_ok": action_ok,
         "mentioned_red_herring": mentioned_herring,
     }
+
+
+# --- R5: the code part of a report (scored apart from the 10 points above) ---
+
+LINE_SLACK = 3  # a location within 3 lines of the key's line points at the same code
+VERSION_DIR = re.compile(r"^v\d+\.\d+\.\d+/")
+
+
+def clean_path(path: str, service: str) -> str:
+    """'`./payments-api/v1.4.2/app/config.py`' -> 'app/config.py' (how models write paths)."""
+    path = path.strip().strip("`").replace("\\", "/").removeprefix("./")
+    path = path.removeprefix(f"{service}/")
+    return VERSION_DIR.sub("", path)
+
+
+def location_hits(found: dict, wanted: dict) -> bool:
+    service = entity(str(found.get("service", "")))
+    return (
+        service == wanted["service"]
+        and clean_path(str(found.get("file", "")), service) == wanted["file"]
+        and isinstance(found.get("line"), int)
+        and abs(found["line"] - wanted["line"]) <= LINE_SLACK
+    )
+
+
+def score_code(report: dict | None, answer: dict) -> dict | None:
+    """Cause class right? 'change the code?' right? A location on the key's lines?
+
+    None when there is nothing to score: no report, a key without a code part, or a report
+    from before R5. location_ok is None when the key has no lines to point at.
+    """
+    key = answer.get("code")
+    if not key or not report or "cause_class" not in report:
+        return None
+    wanted = key["locations"]
+    found = report.get("code_locations") or []
+    return {
+        "cause_class": report["cause_class"],
+        "class_ok": report["cause_class"] in {key["class"], *key["also_accept_class"]},
+        "change_ok": report["change_code"] is key["change_code"],
+        "location_ok": any(location_hits(f, w) for f in found for w in wanted) if wanted else None,
+    }
+
+
+def summarize_code(scores: list[dict | None]) -> dict:
+    """Rates over the runs that had a code part: {'class': '5/7', 'change': ..., 'location': ...}."""
+    scored = [s for s in scores if s]
+
+    def rate(field: str) -> str:
+        values = [s[field] for s in scored if s[field] is not None]
+        return f"{sum(values)}/{len(values)}"
+
+    return {"runs": len(scored), "class": rate("class_ok"), "change": rate("change_ok"),
+            "location": rate("location_ok")}  # fmt: skip

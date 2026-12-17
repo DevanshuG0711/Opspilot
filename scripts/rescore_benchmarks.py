@@ -8,7 +8,7 @@ import json
 from collections import defaultdict
 from pathlib import Path
 
-from app.evals.scoring import score_answer
+from app.evals.scoring import score_answer, score_code, summarize_code
 
 SCENARIOS = Path("data/scenarios")
 answers = {p.name: json.loads((p / "answer.json").read_text("utf-8")) for p in SCENARIOS.iterdir()}
@@ -31,3 +31,6 @@ for path in sorted(Path("benchmarks").glob("*.json")):
         for name, scores in sorted(per_scenario.items())
     )
     print(f"{path.name:32} {old:5.1f} {sum(new) / len(new):5.1f}   {detail}")
+    code = summarize_code([score_code(r.get("report"), answers[r["scenario"]]) for r in rows])
+    if code["runs"]:  # R5 runs: class / change-code / location rates
+        print(f"{'':32} code: {code}")
