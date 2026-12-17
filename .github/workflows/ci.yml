@@ -1,0 +1,102 @@
+# R4d: OpsPilot's own pipeline.
+#   every push and pull request: lint + format check + all tests (with a real Postgres)
+#   push to main, tests green:  build both images (tag = commit), push them to the registry,
+#                               roll opspilot-api, the watch job and the worker job to the new
+#                               image, then wait until the API's new revision is live and healthy
+# Azure sign-in is OIDC: GitHub proves "this is a run on main of this repo" and Azure trusts
+# exactly that (a federated credential on the identity opspilot-ci-id). No password is stored
+# anywhere, and a run from another branch or a pull request cannot sign in at all.
+# The fake services ("the customer's app") are built and pushed, never deployed from here.
+#
+# Lock files (exact versions + hashes, Linux): after editing pyproject.toml or
+# fake_services/requirements.in, regenerate them with uv (pip install uv), from the repo root:
+#   uv pip compile pyproject.toml -o requirements.lock --python-version 3.12
+#       --python-platform x86_64-manylinux_2_28 --generate-hashes --no-header
+#   ... the same with --extra dev -o requirements-dev.lock
+#   ... the same for fake_services/requirements.in -o fake_services/requirements.lock
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres: # the same database as compose.yaml, so the Postgres tests run too
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: opspilot
+          POSTGRES_PASSWORD: opspilot # throwaway, lives only inside this run
+          POSTGRES_DB: opspilot
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U opspilot -d opspilot"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.lock
+      - name: Install (locked)
+        run: |
+          pip install --require-hashes -r requirements-dev.lock
+          pip install --no-deps -e .
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: pytest -q
+
+  deploy:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency: deploy # one deploy at a time; a newer one waits instead of racing
+    permissions:
+      contents: read
+      id-token: write # lets this job ask GitHub for the OIDC token Azure checks
+    env:
+      RG: opspilot-rg
+      REGISTRY: opspiilotacr # (double i: the registry's real name)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with: # ids, not passwords: the trust lives in the federated credential
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Build and push the images (tag = commit)
+        run: |
+          TAG="${GITHUB_SHA::7}"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          az acr login -n "$REGISTRY"
+          docker build -t "$REGISTRY.azurecr.io/opspilot:$TAG" .
+          docker build -f fake_services/Dockerfile -t "$REGISTRY.azurecr.io/opspilot-fake-services:$TAG" .
+          docker push "$REGISTRY.azurecr.io/opspilot:$TAG"
+          docker push "$REGISTRY.azurecr.io/opspilot-fake-services:$TAG"
+      - name: Roll OpsPilot to the new image
+        run: |
+          az config set extension.use_dynamic_install=yes_without_prompt
+          IMAGE="$REGISTRY.azurecr.io/opspilot:$TAG"
+          az containerapp update -n opspilot-api -g "$RG" --image "$IMAGE" -o none
+          az containerapp job update -n opspilot-watch -g "$RG" --image "$IMAGE" -o none
+          az containerapp job update -n opspilot-worker -g "$RG" --image "$IMAGE" -o none
+      - name: Wait for the API's new revision, then check it
+        run: |
+          for i in $(seq 1 30); do
+            read -r latest ready <<< "$(az containerapp show -n opspilot-api -g "$RG" \
+              --query '[properties.latestRevisionName, properties.latestReadyRevisionName]' -o tsv | tr '\n' ' ')"
+            if [ -n "$latest" ] && [ "$latest" = "$ready" ]; then break; fi
+            echo "waiting for revision $latest ..."; sleep 10
+          done
+          if [ "$latest" != "$ready" ]; then echo "new revision $latest never became ready"; exit 1; fi
+          IMAGE=$(az containerapp show -n opspilot-api -g "$RG" --query 'properties.template.containers[0].image' -o tsv)
+          case "$IMAGE" in *":$TAG") ;; *) echo "API runs $IMAGE, expected tag $TAG"; exit 1 ;; esac
+          FQDN=$(az containerapp show -n opspilot-api -g "$RG" --query properties.configuration.ingress.fqdn -o tsv)
+          curl -fsS --retry 6 --retry-delay 10 --retry-all-errors --max-time 60 "https://$FQDN/health"

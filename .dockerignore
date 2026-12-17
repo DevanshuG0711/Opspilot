@@ -2,6 +2,7 @@
 # So .env, logs/, .git, CLAUDE.md and caches can never end up inside an image.
 *
 !pyproject.toml
+!requirements.lock
 !app/
 !scripts/
 !data/

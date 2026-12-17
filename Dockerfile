@@ -9,11 +9,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONPATH=/app
 WORKDIR /app
 
-# Dependencies first, read from pyproject.toml (the one list we keep). This slow layer is
-# rebuilt only when pyproject.toml changes, not on every code change.
-COPY pyproject.toml .
-RUN python -c "import tomllib; d = tomllib.load(open('pyproject.toml', 'rb')); print('\n'.join(d['project']['dependencies']))" > /tmp/requirements.txt \
-    && pip install -r /tmp/requirements.txt
+# Dependencies first, from the lock file (R4d): exact versions + hashes, so every build installs
+# the same packages and a tampered download is refused. Rebuilt only when the lock changes.
+# pyproject.toml stays the list we edit; regenerate the lock after changing it (see ci.yml).
+COPY requirements.lock .
+RUN pip install --require-hashes -r requirements.lock
 
 COPY app ./app
 COPY scripts ./scripts

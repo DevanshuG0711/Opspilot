@@ -11,8 +11,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     LOG_DIR=/tmp/logs
 WORKDIR /srv
 
-RUN pip install fastapi uvicorn httpx azure-monitor-opentelemetry \
-    opentelemetry-instrumentation-fastapi opentelemetry-instrumentation-httpx
+# exact versions + hashes (R4d); the list we edit is fake_services/requirements.in
+COPY fake_services/requirements.lock /tmp/requirements.lock
+RUN pip install --require-hashes -r /tmp/requirements.lock
 
 COPY fake_services ./fake_services
 

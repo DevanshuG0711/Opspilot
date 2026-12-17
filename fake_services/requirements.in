@@ -1,0 +1,8 @@
+# The fake services' own dependencies ("the customer's app" shares nothing with OpsPilot).
+# Pinned with hashes into requirements.lock by: see the "Lock files" note in .github/workflows/ci.yml
+fastapi
+uvicorn
+httpx
+azure-monitor-opentelemetry
+opentelemetry-instrumentation-fastapi
+opentelemetry-instrumentation-httpx
