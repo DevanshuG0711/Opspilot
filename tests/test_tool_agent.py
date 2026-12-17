@@ -104,3 +104,14 @@ def test_a_crashing_tool_does_not_crash_the_agent():
     result = run(model, tools=[broken_tool])
     assert "boom" in tool_outputs(result)[0]
     assert result["messages"][-1].content == "the tool failed"
+
+
+def test_a_crashing_tool_is_also_logged_for_the_operator(caplog):
+    model = ScriptedModel(
+        [
+            tool_request("broken_tool", {"service": "orders-api"}),
+            AIMessage(content="the tool failed"),
+        ]
+    )
+    run(model, tools=[broken_tool])
+    assert "tool broken_tool failed: RuntimeError: boom" in caplog.text

@@ -1,8 +1,11 @@
+import logging
 from typing import Annotated, Literal, TypedDict
 
 from langchain_core.messages import ToolMessage
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
+
+log = logging.getLogger(__name__)
 
 
 class AgentState(TypedDict):
@@ -31,6 +34,10 @@ def build_agent(model, tools, max_steps: int = 6, checkpointer=None):
                     output = tool.invoke(call["args"])
                 except Exception as exc:  # noqa: BLE001 - a crashing tool must not crash the agent
                     output = f"Error: {exc}"
+                    # the agent sees the error, so must the operator: a tool that fails quietly
+                    # (no permission, no network) otherwise only shows up as a weaker answer
+                    log.warning("tool %s failed: %s: %s", call["name"], type(exc).__name__,
+                                str(exc)[:300])  # fmt: skip
             results.append(ToolMessage(content=str(output), tool_call_id=call["id"]))
         return {"messages": results}
 
