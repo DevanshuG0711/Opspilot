@@ -20,6 +20,18 @@ class RunbookSearch(Protocol):
     def search(self, query: str, k: int = 2) -> list[dict]: ...
 
 
+class CodeReader(Protocol):
+    """The customer's source code at one released version (R5). Read-only.
+
+    Adapters enforce the service allowlist, the version pattern and `allowed_path`
+    (app/domain/code.py); paths are relative to the service's code root.
+    """
+
+    def files(self, service: str, version: str) -> list[str]: ...
+
+    def text(self, service: str, version: str, path: str) -> str: ...
+
+
 class ProblemSource(Protocol):
     """What is failing in a time window, grouped (R2a). Read-only. Feeds triage, not the LLM."""
 
