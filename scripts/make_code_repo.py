@@ -39,9 +39,18 @@ def main() -> None:
         sys.exit(f"{repo} is not empty: give a new folder")
     if repo.is_relative_to(Path.cwd().resolve()):
         sys.exit("give a folder OUTSIDE this repository (a repo inside a repo is confusing)")
+    identity = {}
+    for key in ("user.name", "user.email"):
+        command = ["git", "config", "--local", key]  # exit 1 = not set: checked just below
+        found = subprocess.run(command, check=False, capture_output=True, text=True)
+        if not found.stdout.strip():
+            sys.exit(f"set {key} in THIS repository first (git config --local {key} ...)")
+        identity[key] = found.stdout.strip()
     repo.mkdir(parents=True, exist_ok=True)
     git(repo, "init", "-q", "-b", "main")
     git(repo, "config", "core.autocrlf", "false")  # keep LF: line numbers are answer keys
+    for key in ("user.name", "user.email"):  # this repo's (personal) identity, never a global one
+        git(repo, "config", key, identity[key])
     (repo / "README.md").write_text(README, encoding="utf-8")
     for service, version, message in RELEASES:
         target = repo / service

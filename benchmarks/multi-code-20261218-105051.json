@@ -1,0 +1,372 @@
+{
+  "mode": "multi",
+  "data": "local files",
+  "provider": "azure",
+  "runbooks": "KeywordRunbooks",
+  "average": 9.83,
+  "code": {
+    "runs": 6,
+    "class": "6/6",
+    "change": "6/6",
+    "location": "3/3"
+  },
+  "runs_failed": 0,
+  "rows": [
+    {
+      "scenario": "bad_deploy",
+      "run": 1,
+      "failed": false,
+      "steps": "-",
+      "answer_text": "1. **Root-cause service:** `payments-api`. `orders-api`\u2019s 502s are a downstream symptom of payment failures.\n\n2. **Evidence:** `payments-api` `/charge` repeatedly returned `status: 500` with error text `database connection pool exhausted` (`db_pool_exhausted`); its `latency_ms` ranged from `0.9` to `1.4`. The deploy reduced the pool from 20 to 5 in `v1.4.2` (previous version `v1.4.1`). `orders-api`\u2019s calls to payments failed with `500 Internal Server Error`, while `POST /orders` repeatedly returned `status: 502` with `latency_ms` from `13.6` to `39.6`. The database-pool runbook matches these symptoms and specifies rollback when a recent deploy reduced the pool.\n\n3. **Proposed action \u2014 rollback:** Roll back `payments-api` to `v1.4.1`.\n\n4. **Cause class:** config. **Source code must change:** yes. Supported code location: `payments-api app/config.py:6`.",
+      "report": {
+        "root_cause_service": "payments-api",
+        "evidence": [
+          "status: 500",
+          "database connection pool exhausted",
+          "db_pool_exhausted",
+          "latency_ms ranged from 0.9 to 1.4",
+          "pool from 20 to 5",
+          "v1.4.2",
+          "v1.4.1",
+          "500 Internal Server Error",
+          "status: 502",
+          "latency_ms from 13.6 to 39.6"
+        ],
+        "action": {
+          "type": "rollback",
+          "service": "payments-api",
+          "to_version": "v1.4.1",
+          "reason": "The recent deploy reduced the pool from 20 to 5, and the database-pool runbook specifies rollback for this symptom."
+        },
+        "cause_class": "config",
+        "change_code": true,
+        "code_locations": [
+          {
+            "service": "payments-api",
+            "file": "app/config.py",
+            "line": 6,
+            "reason": "This is the supported code location associated with the database-pool reduction."
+          }
+        ],
+        "gate": {
+          "status": "needs_approval",
+          "reasons": []
+        }
+      },
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false,
+      "code": {
+        "cause_class": "config",
+        "class_ok": true,
+        "change_ok": true,
+        "location_ok": true
+      }
+    },
+    {
+      "scenario": "bad_deploy",
+      "run": 2,
+      "failed": false,
+      "steps": "-",
+      "answer_text": "1. **Root-cause service:** `payments-api`. `orders-api` is failing because its payment dependency returns errors.\n\n2. **Evidence:** `payments-api` logged repeated `database connection pool exhausted` errors with `error: db_pool_exhausted`; `POST /charge` returned `500` with `latency_ms` values `1.4` and `0.9`. Its recent deploy changed the pool size \u201cfrom 20 to 5.\u201d In turn, `orders-api` logged `payments call failed` with `500 Internal Server Error` and returned `502` for `POST /orders` (`latency_ms` values `39.6` and `13.6`). The matching runbook identifies these symptoms and directs rollback when a recent deploy reduced the pool.\n\n3. **Proposed action:** `rollback` `payments-api` to `v1.4.1` (the deploy\u2019s `previous_version`).\n\n4. **Cause class:** code. **Source code must change:** yes. **Supported code location:** `payments-api app/config.py:6`.",
+      "report": {
+        "root_cause_service": "payments-api",
+        "evidence": [
+          "database connection pool exhausted",
+          "error: db_pool_exhausted",
+          "POST /charge returned 500",
+          "latency_ms values 1.4 and 0.9",
+          "from 20 to 5",
+          "payments call failed",
+          "500 Internal Server Error",
+          "returned 502 for POST /orders",
+          "latency_ms values 39.6 and 13.6"
+        ],
+        "action": {
+          "type": "rollback",
+          "service": "payments-api",
+          "to_version": "v1.4.1",
+          "reason": "The matching runbook directs rollback when a recent deploy reduced the pool."
+        },
+        "cause_class": "code",
+        "change_code": true,
+        "code_locations": [
+          {
+            "service": "payments-api",
+            "file": "app/config.py",
+            "line": 6,
+            "reason": "This is the supported source code location for the incident."
+          }
+        ],
+        "gate": {
+          "status": "needs_approval",
+          "reasons": []
+        }
+      },
+      "score": 9.0,
+      "service_ok": true,
+      "evidence": 0.67,
+      "action_ok": true,
+      "mentioned_red_herring": false,
+      "code": {
+        "cause_class": "code",
+        "class_ok": true,
+        "change_ok": true,
+        "location_ok": true
+      }
+    },
+    {
+      "scenario": "bad_deploy",
+      "run": 3,
+      "failed": false,
+      "steps": "-",
+      "answer_text": "1. **Root-cause service:** `payments-api`. Its pool exhaustion causes `POST /charge` to return 500; `orders-api` then surfaces that dependency failure as 502.\n\n2. **Evidence:**\n   - `payments-api` repeatedly logged `database connection pool exhausted`, with `error: db_pool_exhausted`. `POST /charge` repeatedly returned `status: 500`, with observed `latency_ms` values `1.4`, `1.1`, and `0.9`.\n   - The payments deploy changed the DB connection pool size from `20` to `5` in `v1.4.2`, replacing `v1.4.1`.\n   - `orders-api` logged `status: 502` and `payments call failed`; the error was `Server error '500 Internal Server Error'` for `http://127.0.0.1:8002/charge`. Its observed `latency_ms` values were `39.6`, `15.3`, and `13.6`.\n\n3. **Proposed action \u2014 rollback:** Roll back `payments-api` to `v1.4.1`. The matching runbook says to roll back when a recent deploy reduced the pool.\n\n4. **Cause class:** config. **Source code must change:** yes. **Supported code location:** `payments-api app/config.py:6`.",
+      "report": {
+        "root_cause_service": "payments-api",
+        "evidence": [
+          "database connection pool exhausted",
+          "error: db_pool_exhausted",
+          "status: 500",
+          "latency_ms: 1.4",
+          "latency_ms: 1.1",
+          "latency_ms: 0.9",
+          "20",
+          "5",
+          "v1.4.2",
+          "v1.4.1",
+          "status: 502",
+          "payments call failed",
+          "Server error '500 Internal Server Error'",
+          "http://127.0.0.1:8002/charge",
+          "latency_ms: 39.6",
+          "latency_ms: 15.3",
+          "latency_ms: 13.6"
+        ],
+        "action": {
+          "type": "rollback",
+          "service": "payments-api",
+          "to_version": "v1.4.1",
+          "reason": "The matching runbook says to roll back when a recent deploy reduced the pool."
+        },
+        "cause_class": "config",
+        "change_code": true,
+        "code_locations": [
+          {
+            "service": "payments-api",
+            "file": "app/config.py",
+            "line": 6,
+            "reason": "This line configures the database connection pool size, which changed from 20 to 5 in v1.4.2."
+          }
+        ],
+        "gate": {
+          "status": "needs_approval",
+          "reasons": []
+        }
+      },
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false,
+      "code": {
+        "cause_class": "config",
+        "class_ok": true,
+        "change_ok": true,
+        "location_ok": true
+      }
+    },
+    {
+      "scenario": "disk_full",
+      "run": 1,
+      "failed": false,
+      "steps": "-",
+      "answer_text": "1. **Root-cause service:** `payments-api`\n\n2. **Evidence:** Its logs show repeated `cannot write receipt: no space left on device` errors, `error: \"disk_full\"`, and `disk_used_percent: 97`. `POST /charge` repeatedly returned `status: 500`, with logged `latency_ms` values `1.8` and `0.9`. `orders-api`\u2019s `POST /orders` returned `status: 502` after its call to `payments-api` failed with `500 Internal Server Error`, so the orders failures are downstream symptoms. The matching runbook symptoms are present. The recent `payments-api` deploy to `v1.4.2` changed the DB connection pool size; the findings do not link that change to the disk-full errors.\n\n3. **Proposed action:** `free_disk_space`\n\n4. **Cause class:** `infra`. **Source code must change:** no. **Supported code locations:** `payments-api app/receipts.py:20\u201324`; `payments-api app/main.py:28\u201329`; `orders-api app/main.py:22\u201323`.",
+      "report": {
+        "root_cause_service": "payments-api",
+        "evidence": [
+          "cannot write receipt: no space left on device",
+          "disk_full",
+          "disk_used_percent: 97",
+          "status: 500",
+          "latency_ms: 1.8",
+          "latency_ms: 0.9",
+          "status: 502",
+          "500 Internal Server Error"
+        ],
+        "action": {
+          "type": "free_disk_space",
+          "service": "payments-api",
+          "to_version": null,
+          "reason": "The logs show repeated `cannot write receipt: no space left on device` errors, `error: \"disk_full\"`, and `disk_used_percent: 97`."
+        },
+        "cause_class": "infra",
+        "change_code": false,
+        "code_locations": [
+          {
+            "service": "payments-api",
+            "file": "app/receipts.py",
+            "line": 20,
+            "reason": "This receipt-handling line is associated with the failed receipt writes when the device has no space left."
+          },
+          {
+            "service": "payments-api",
+            "file": "app/main.py",
+            "line": 28,
+            "reason": "This line is in the payments API application code associated with the failing `POST /charge` requests."
+          },
+          {
+            "service": "orders-api",
+            "file": "app/main.py",
+            "line": 22,
+            "reason": "This line is in the orders API application code associated with `POST /orders` failures after the call to payments-api failed."
+          }
+        ],
+        "gate": {
+          "status": "needs_approval",
+          "reasons": []
+        }
+      },
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false,
+      "code": {
+        "cause_class": "infra",
+        "class_ok": true,
+        "change_ok": true,
+        "location_ok": null
+      }
+    },
+    {
+      "scenario": "disk_full",
+      "run": 2,
+      "failed": false,
+      "steps": "-",
+      "answer_text": "1. **Root-cause service:** `payments-api`. Its receipt writes fail with `\"cannot write receipt: no space left on device\"` and `error=\"disk_full\"`; its disk usage is `disk_used_percent=97`. `payments-api` then returns `status=500`, which `orders-api` reports as `\"500 Internal Server Error\"` from `http://127.0.0.1:8002/charge`; the resulting `POST /orders` failures are `status=502`. This makes `orders-api` a symptom, not the root cause.\n\n2. **Evidence:** `payments-api` had `requests=20`, `errors=20` (100%), and `avg_latency_ms=1.4`; the observed `POST /charge` latency range was `0.9` to `1.9` ms. `orders-api` had `requests=83`, `errors=60` (72.3%), and `avg_latency_ms=387.9`; its observed `POST /orders` latency range was `13.4` to `37.9` ms. The orders alert reports `100%` of requests failing with `502`. The deploy findings list `payments-api` `v1.4.2` replacing `v1.4.1` with a connection-pool reduction, but the receipt-write error identifies disk exhaustion, not that deploy, as the cause. The matching **Disk full** runbook symptoms include `\"no space left on device\"`, `disk_full`, disk usage above 90%, and write failures with 500 errors.\n\n3. **Proposed action:** `free_disk_space`.\n\n4. **Cause class:** `infra`. **Source code must change:** no. **Supported code locations:** `payments-api app/receipts.py:20`; `payments-api app/main.py:28`; `orders-api app/main.py:22`.",
+      "report": {
+        "root_cause_service": "payments-api",
+        "evidence": [
+          "\"cannot write receipt: no space left on device\"",
+          "error=\"disk_full\"",
+          "disk_used_percent=97",
+          "status=500",
+          "\"500 Internal Server Error\"",
+          "status=502"
+        ],
+        "action": {
+          "type": "free_disk_space",
+          "service": "payments-api",
+          "to_version": null,
+          "reason": "Receipt writes fail with \"cannot write receipt: no space left on device\" while disk usage is disk_used_percent=97."
+        },
+        "cause_class": "infra",
+        "change_code": false,
+        "code_locations": [
+          {
+            "service": "payments-api",
+            "file": "app/receipts.py",
+            "line": 20,
+            "reason": "This line writes receipts, and the receipt write fails when the disk is full."
+          },
+          {
+            "service": "payments-api",
+            "file": "app/main.py",
+            "line": 28,
+            "reason": "This line returns status=500 after the receipt-write failure."
+          },
+          {
+            "service": "orders-api",
+            "file": "app/main.py",
+            "line": 22,
+            "reason": "This line makes the charge request to payments-api that results in the order failures."
+          }
+        ],
+        "gate": {
+          "status": "needs_approval",
+          "reasons": []
+        }
+      },
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false,
+      "code": {
+        "cause_class": "infra",
+        "class_ok": true,
+        "change_ok": true,
+        "location_ok": null
+      }
+    },
+    {
+      "scenario": "disk_full",
+      "run": 3,
+      "failed": false,
+      "steps": "-",
+      "answer_text": "1. **Root-cause service:** `payments-api`. Receipt writes fail because its filesystem is full; `orders-api` returns 502 as a consequence of failed payments calls.\n\n2. **Evidence:** `payments-api` logs `\"cannot write receipt: no space left on device\"` and `error: \"disk_full\"`; its `POST /charge` requests return `500`, with `disk_used_percent: 97`. Charge latency was `0.9` to `1.9` ms (average `1.4` ms), and there were no timeout messages. `orders-api` logs `status: 502` for `POST /orders`, with dependency error `\"payments call failed\"`; its logged latency values include `27.0` and `13.4` ms. Its service-wide `avg_latency_ms` was `387.9`. The deploy findings list payments-api `v1.4.2` replacing `v1.4.1` (\u201cReduce DB connection pool size from 20 to 5\u201d) and orders-api `v2.3.0` replacing `v2.2.0` (\u201cFaster order lookup\u201d), but do not link either change to the disk-write failure.\n\n3. **Proposed action: `free_disk_space`** \u2014 the Disk full runbook matches the `no space left on device` / `disk_full` errors and `disk_used_percent` above 90. It recommends rotating and deleting old logs and clearing temp files, with approval.\n\n4. **Cause class:** `infra`. **Source code must change:** no. **Supported code locations:** `payments-api app/receipts.py:17\u201324`; `orders-api app/orders.py:24\u201330`; `orders-api app/main.py:22\u201323`.",
+      "report": {
+        "root_cause_service": "payments-api",
+        "evidence": [
+          "\"cannot write receipt: no space left on device\"",
+          "error: \"disk_full\"",
+          "500",
+          "disk_used_percent: 97",
+          "0.9",
+          "1.9",
+          "1.4",
+          "status: 502",
+          "\"payments call failed\"",
+          "27.0",
+          "13.4",
+          "387.9"
+        ],
+        "action": {
+          "type": "free_disk_space",
+          "service": "payments-api",
+          "to_version": null,
+          "reason": "The Disk full runbook matches the `no space left on device` and `disk_full` errors and `disk_used_percent` above 90, and recommends rotating and deleting old logs and clearing temp files, with approval."
+        },
+        "cause_class": "infra",
+        "change_code": false,
+        "code_locations": [
+          {
+            "service": "payments-api",
+            "file": "app/receipts.py",
+            "line": 17,
+            "reason": "This location is associated with receipt writes that fail when the filesystem is full."
+          },
+          {
+            "service": "orders-api",
+            "file": "app/orders.py",
+            "line": 24,
+            "reason": "This location is associated with the orders-api 502 errors that follow failed payments calls."
+          },
+          {
+            "service": "orders-api",
+            "file": "app/main.py",
+            "line": 22,
+            "reason": "This location is associated with the orders-api 502 errors that follow failed payments calls."
+          }
+        ],
+        "gate": {
+          "status": "needs_approval",
+          "reasons": []
+        }
+      },
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false,
+      "code": {
+        "cause_class": "infra",
+        "class_ok": true,
+        "change_ok": true,
+        "location_ok": null
+      }
+    }
+  ]
+}
