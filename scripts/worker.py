@@ -4,8 +4,10 @@
     resume       an approver's decision from the web page (the action runs only with --execute)
 
 Usage:
-    python scripts/worker.py [--once] [--execute] [--critic] [--every SECONDS]
+    python scripts/worker.py [--once] [--execute] [--critic] [--code] [--every SECONDS]
     --once: run every job that is due, then stop.
+    --code (R5e): the code specialist reads the running release's source: GitHub when
+    CODE_REPO is set (tag <service>-<version>), else data/customer_code.
 PLATFORM=containerapps (R4c): deploy history from Container Apps revisions, and --execute acts
 there (rollback = an earlier revision's containers, restart = restart the live revision).
 Otherwise the local platform and the running scenario's deploys file.
@@ -25,6 +27,7 @@ from pathlib import Path
 
 from langgraph.types import Command
 
+from app.adapters.code.factory import build_code_reader
 from app.adapters.executor.local import LocalExecutor, LocalPlatform
 from app.adapters.notify.logic_apps import build_notifier
 from app.adapters.telemetry.appinsights import build_appinsights_telemetry
@@ -42,6 +45,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--once", action="store_true")
 parser.add_argument("--execute", action="store_true", help="carry out approved actions")
 parser.add_argument("--critic", action="store_true")
+parser.add_argument("--code", action="store_true", help="read the running source code (R5)")
 parser.add_argument("--every", type=int, default=5, help="seconds to wait when the queue is empty")
 args = parser.parse_args()
 
@@ -73,6 +77,12 @@ def print_result(result: dict) -> None:
     print(f"    ROOT CAUSE {report['root_cause_service']}")
     print(f"    ACTION     {action['type']} {action['service']}{target}: {action['reason']}")
     print(f"    GATE       {decision['status']} {'; '.join(decision['reasons'])}")
+    if report.get("cause_class") not in (None, "unknown"):
+        change = "code must change" if report["change_code"] else "no code change"
+        places = ", ".join(
+            f"{c['service']} {c['file']}:{c['line']}" for c in report["code_locations"]
+        )
+        print(f"    CAUSE      {report['cause_class']}, {change}: {places or 'no locations'}")
     name = running_scenario()  # a known fake scenario is running: grade the answer
     if name and (SCENARIOS / name / "answer.json").exists():
         key = json.loads((SCENARIOS / name / "answer.json").read_text(encoding="utf-8"))
@@ -98,6 +108,9 @@ def make_handlers(db, notifier):
         executor = LocalExecutor(LocalPlatform.from_settings(settings))
     execute = make_execute(executor) if executor else None
     deploys = azure.deploys if azure else None  # None: the running scenario's file
+    code = build_code_reader(settings, KNOWN_SERVICES) if args.code else None
+    if args.code and code is None:
+        sys.exit("--code needs CODE_REPO (GitHub) or the data/customer_code folder")
 
     def queue_email(incident_id: str) -> None:
         db.jobs.enqueue("notify", {"incident_id": incident_id}, dedup_key=f"notify:{incident_id}")
@@ -108,7 +121,13 @@ def make_handlers(db, notifier):
         start, end = record.first_seen - timedelta(minutes=10), datetime.now(UTC)
         telemetry = build_appinsights_telemetry(settings, deploys or deploys_file(), start, end)
         graph = build_investigation(
-            model, telemetry, runbooks, KNOWN_SERVICES, critic=args.critic, checkpointer=db.saver
+            model,
+            telemetry,
+            runbooks,
+            KNOWN_SERVICES,
+            critic=args.critic,
+            checkpointer=db.saver,
+            code=code,
         )
         saved = graph.get_state(config)
         if saved.values and (not saved.next or any(t.interrupts for t in saved.tasks)):
@@ -162,7 +181,7 @@ with open_stores(settings.database_url.get_secret_value()) as db:
             queue_email(job.payload["incident_id"])
 
     print(
-        f"worker {WORKER}: execute={args.execute}, platform={settings.platform},"
+        f"worker {WORKER}: execute={args.execute}, code={args.code}, platform={settings.platform},"
         f" emails via {BASE_URL}"
     )
     try:

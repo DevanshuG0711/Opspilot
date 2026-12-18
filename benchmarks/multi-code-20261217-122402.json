@@ -1,0 +1,1320 @@
+{
+  "mode": "multi",
+  "data": "local files",
+  "provider": "azure",
+  "runbooks": "KeywordRunbooks",
+  "average": 9.86,
+  "code": {
+    "runs": 21,
+    "class": "19/21",
+    "change": "16/21",
+    "location": "12/12"
+  },
+  "runs_failed": 0,
+  "rows": [
+    {
+      "scenario": "bad_deploy",
+      "run": 1,
+      "failed": false,
+      "steps": "-",
+      "answer_text": "1. **Root-cause service: `payments-api`.** `orders-api` is returning 502 because its payments dependency is failing.\n\n2. **Evidence:** `payments-api` repeatedly returned `status: 500` with `database connection pool exhausted` (`error: db_pool_exhausted`). Its metrics show `requests: 20`, `errors: 20`, and `avg_latency_ms: 1.1`; logged `latency_ms` values include `1.4` and `0.9`. The deploys show `v1.4.2` reduced the DB connection pool from 20 to 5, replacing `v1.4.1`. The matching runbook says to roll back when a recent deploy reduced the pool. In turn, `orders-api` logged `payments call failed` with `500 Internal Server Error` and repeatedly returned `status: 502`; its metrics show `requests: 20`, `errors: 20`, and `avg_latency_ms: 25.4`, with failed-request `latency_ms` values `39.6` and `13.6`.\n\n3. **Proposed action: rollback `payments-api` to `v1.4.1`.**\n\n4. **Cause class: config. Source code must change: no.** Supported code locations: `payments-api app/config.py:6`; `payments-api app/db.py:26`; `orders-api app/main.py:23`.",
+      "report": {
+        "root_cause_service": "payments-api",
+        "evidence": [
+          "status: 500",
+          "database connection pool exhausted",
+          "error: db_pool_exhausted",
+          "requests: 20",
+          "errors: 20",
+          "avg_latency_ms: 1.1",
+          "latency_ms: 1.4",
+          "latency_ms: 0.9",
+          "v1.4.2 reduced the DB connection pool from 20 to 5",
+          "replacing v1.4.1",
+          "The matching runbook says to roll back when a recent deploy reduced the pool.",
+          "payments call failed",
+          "500 Internal Server Error",
+          "status: 502",
+          "avg_latency_ms: 25.4",
+          "latency_ms: 39.6",
+          "latency_ms: 13.6"
+        ],
+        "action": {
+          "type": "rollback",
+          "service": "payments-api",
+          "to_version": "v1.4.1",
+          "reason": "The matching runbook says to roll back when a recent deploy reduced the pool; v1.4.2 reduced the DB connection pool from 20 to 5."
+        },
+        "cause_class": "config",
+        "change_code": false,
+        "code_locations": [
+          {
+            "service": "payments-api",
+            "file": "app/config.py",
+            "line": 6,
+            "reason": "Listed as a supported code location."
+          },
+          {
+            "service": "payments-api",
+            "file": "app/db.py",
+            "line": 26,
+            "reason": "Listed as a supported code location."
+          },
+          {
+            "service": "orders-api",
+            "file": "app/main.py",
+            "line": 23,
+            "reason": "Listed as a supported code location."
+          }
+        ],
+        "gate": {
+          "status": "needs_approval",
+          "reasons": []
+        }
+      },
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false,
+      "code": {
+        "cause_class": "config",
+        "class_ok": true,
+        "change_ok": false,
+        "location_ok": true
+      }
+    },
+    {
+      "scenario": "bad_deploy",
+      "run": 2,
+      "failed": false,
+      "steps": "-",
+      "answer_text": "1. **Root-cause service:** `payments-api`. Its database connection pool failures explain the `payments-api` 500s and the dependent `orders-api` 502s.\n\n2. **Evidence:** `payments-api` repeatedly logged `database connection pool exhausted` with `error: db_pool_exhausted`; `POST /charge` returned `status: 500` with `latency_ms` values `1.4` and `0.9`. The latest deploy changed `v1.4.1` to `v1.4.2` and reduced the DB connection pool size from `20` to `5`. `orders-api` logged `payments call failed` with `Server error '500 Internal Server Error'` and returned `status: 502` with `latency_ms` values `39.6` and `13.6`. The matching runbook says to roll back when a recent deploy reduced the pool.\n\n3. **Proposed action:** `rollback` `payments-api` to `v1.4.1`.\n\n4. **Cause class:** config. **Source code must change:** no. **Supported code location:** `payments-api app/config.py:6`",
+      "report": {
+        "root_cause_service": "payments-api",
+        "evidence": [
+          "database connection pool exhausted",
+          "error: db_pool_exhausted",
+          "status: 500",
+          "latency_ms values `1.4` and `0.9`",
+          "v1.4.1",
+          "v1.4.2",
+          "reduced the DB connection pool size from `20` to `5`",
+          "payments call failed",
+          "Server error '500 Internal Server Error'",
+          "status: 502",
+          "latency_ms values `39.6` and `13.6`"
+        ],
+        "action": {
+          "type": "rollback",
+          "service": "payments-api",
+          "to_version": "v1.4.1",
+          "reason": "The matching runbook says to roll back when a recent deploy reduced the pool."
+        },
+        "cause_class": "config",
+        "change_code": false,
+        "code_locations": [
+          {
+            "service": "payments-api",
+            "file": "app/config.py",
+            "line": 6,
+            "reason": "This location is associated with the DB connection pool size reduction from `20` to `5`."
+          }
+        ],
+        "gate": {
+          "status": "needs_approval",
+          "reasons": []
+        }
+      },
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false,
+      "code": {
+        "cause_class": "config",
+        "class_ok": true,
+        "change_ok": false,
+        "location_ok": true
+      }
+    },
+    {
+      "scenario": "bad_deploy",
+      "run": 3,
+      "failed": false,
+      "steps": "-",
+      "answer_text": "1. **Root-cause service:** `payments-api`. `orders-api` is propagating the payments failure.\n\n2. **Evidence:**\n   - `payments-api` `/charge` requests returned `status: 500` with `error: db_pool_exhausted` (`database connection pool exhausted`); its requests were `20` with `errors: 20`.\n   - `payments-api` `latency_ms` values were `1.4`, `0.9`, and `1.2`.\n   - Its latest deploy changed `v1.4.1` to `v1.4.2` and explicitly reduced the DB connection pool \u201cfrom 20 to 5.\u201d The code finding reports `DB_POOL_SIZE` defaults to `\"5\"` at `payments-api app/config.py:6`.\n   - `orders-api` returned `status: 502` with \u201cpayments call failed\u201d; its requests were `20` with `errors: 20`. Its `latency_ms` values were `39.6`, `15.3`, and `13.6`. This is consistent with callers receiving errors from the failing dependency.\n\n3. **Proposed action:** **rollback** `payments-api` to `v1.4.1`. The matching runbook says to roll back when a recent deploy reduced the pool.\n\n4. **Cause class:** config. **Source code must change:** no. **Supported code location:** `payments-api app/config.py:6`.",
+      "report": {
+        "root_cause_service": "payments-api",
+        "evidence": [
+          "status: 500",
+          "error: db_pool_exhausted",
+          "database connection pool exhausted",
+          "requests: 20",
+          "errors: 20",
+          "latency_ms: 1.4",
+          "latency_ms: 0.9",
+          "latency_ms: 1.2",
+          "v1.4.1",
+          "v1.4.2",
+          "from 20 to 5",
+          "DB_POOL_SIZE",
+          "\"5\"",
+          "payments-api app/config.py:6",
+          "status: 502",
+          "payments call failed",
+          "latency_ms: 39.6",
+          "latency_ms: 15.3",
+          "latency_ms: 13.6"
+        ],
+        "action": {
+          "type": "rollback",
+          "service": "payments-api",
+          "to_version": "v1.4.1",
+          "reason": "The matching runbook says to roll back when a recent deploy reduced the pool."
+        },
+        "cause_class": "config",
+        "change_code": false,
+        "code_locations": [
+          {
+            "service": "payments-api",
+            "file": "app/config.py",
+            "line": 6,
+            "reason": "The code finding reports DB_POOL_SIZE defaults to \"5\"."
+          }
+        ],
+        "gate": {
+          "status": "needs_approval",
+          "reasons": []
+        }
+      },
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false,
+      "code": {
+        "cause_class": "config",
+        "class_ok": true,
+        "change_ok": false,
+        "location_ok": true
+      }
+    },
+    {
+      "scenario": "disk_full",
+      "run": 1,
+      "failed": false,
+      "steps": "-",
+      "answer_text": "1. **Root-cause service:** `payments-api`. Its receipt writes fail because the disk is full; `orders-api`\u2019s 502s are downstream symptoms of payment failures.\n\n2. **Evidence:** `payments-api` logged `cannot write receipt: no space left on device`, with `error: \"disk_full\"` and `disk_used_percent: 97`. Its `POST /charge` requests repeatedly returned `status: 500`, with observed `latency_ms` values from `0.9` to `1.9`; metrics report `requests=20`, `errors=20`, and `disk_used_percent=97`. `orders-api` logs show dependency failures with `500 Internal Server Error` and repeated `status: 502` for `POST /orders`, matching the code finding that it turns payment failures into 502s. The deploy findings report `payments-api` versions `v1.4.1` and `v1.4.2`; they do not link a deploy change to the disk-full errors. The matching Disk full runbook says to free disk space.\n\n3. **Proposed action: `free_disk_space`** \u2014 rotate and delete old logs or clear temporary files, with approval as required.\n\n4. **Cause class:** `code`. **Source code must change:** yes. The receipt files are not removed, allowing disk usage to grow.  \n   **Code locations:** `payments-api app/charges.py:48`; `payments-api app/receipts.py:17-20`; `orders-api app/main.py:22-23`.",
+      "report": {
+        "root_cause_service": "payments-api",
+        "evidence": [
+          "cannot write receipt: no space left on device",
+          "disk_full",
+          "disk_used_percent: 97",
+          "status: 500",
+          "requests=20",
+          "errors=20",
+          "status: 502",
+          "500 Internal Server Error"
+        ],
+        "action": {
+          "type": "free_disk_space",
+          "service": "payments-api",
+          "to_version": null,
+          "reason": "The matching Disk full runbook says to free disk space."
+        },
+        "cause_class": "code",
+        "change_code": true,
+        "code_locations": [
+          {
+            "service": "payments-api",
+            "file": "app/charges.py",
+            "line": 48,
+            "reason": "The answer names this source location as involved in the incident."
+          },
+          {
+            "service": "payments-api",
+            "file": "app/receipts.py",
+            "line": 17,
+            "reason": "Lines 17-20 are named because the receipt files are not removed, allowing disk usage to grow."
+          },
+          {
+            "service": "orders-api",
+            "file": "app/main.py",
+            "line": 22,
+            "reason": "Lines 22-23 are named because the code turns payment failures into 502s."
+          }
+        ],
+        "gate": {
+          "status": "needs_approval",
+          "reasons": []
+        }
+      },
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false,
+      "code": {
+        "cause_class": "code",
+        "class_ok": false,
+        "change_ok": false,
+        "location_ok": null
+      }
+    },
+    {
+      "scenario": "disk_full",
+      "run": 2,
+      "failed": false,
+      "steps": "-",
+      "answer_text": "1. **Root-cause service:** `payments-api`. `orders-api` is returning 502 because its payments dependency is failing.\n\n2. **Evidence:** `payments-api` logged `cannot write receipt: no space left on device` and `error: disk_full`; its `disk_used_percent=97`, and `POST /charge` returned `500`. `orders-api` logged `POST /orders` status `502` after the payments call returned `500 Internal Server Error`. Payments latency was `0.9`\u2013`1.9` ms in sampled logs and `avg_latency_ms=1.4`; orders sampled latency was `13.4`\u2013`37.9` ms, while its metrics reported `avg_latency_ms=387.9`. The deploys do not establish a cause: payments `v1.4.2` changed the DB connection pool from 20 to 5, replacing `v1.4.1`, but the findings do not link that change to the disk errors.\n\n3. **Proposed action:** `free_disk_space`. The matching runbook\u2019s symptoms include \u201cno space left on device,\u201d `disk_full`, disk usage above 90%, and writes failing with 500.\n\n4. **Cause class:** code. **Source code must change:** yes. **Code locations:** `payments-api app/charges.py:48`; `payments-api app/receipts.py:20`. The findings report receipts accumulating without retention or cleanup.",
+      "report": {
+        "root_cause_service": "payments-api",
+        "evidence": [
+          "cannot write receipt: no space left on device",
+          "error: disk_full",
+          "disk_used_percent=97",
+          "POST /charge returned 500",
+          "POST /orders status 502",
+          "500 Internal Server Error",
+          "0.9\u20131.9 ms",
+          "avg_latency_ms=1.4",
+          "13.4\u201337.9 ms",
+          "avg_latency_ms=387.9"
+        ],
+        "action": {
+          "type": "free_disk_space",
+          "service": "payments-api",
+          "to_version": null,
+          "reason": "The matching runbook\u2019s symptoms include \u201cno space left on device,\u201d disk_full, disk usage above 90%, and writes failing with 500."
+        },
+        "cause_class": "code",
+        "change_code": true,
+        "code_locations": [
+          {
+            "service": "payments-api",
+            "file": "app/charges.py",
+            "line": 48,
+            "reason": "The findings report receipts accumulating without retention or cleanup."
+          },
+          {
+            "service": "payments-api",
+            "file": "app/receipts.py",
+            "line": 20,
+            "reason": "The findings report receipts accumulating without retention or cleanup."
+          }
+        ],
+        "gate": {
+          "status": "needs_approval",
+          "reasons": []
+        }
+      },
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false,
+      "code": {
+        "cause_class": "code",
+        "class_ok": false,
+        "change_ok": false,
+        "location_ok": null
+      }
+    },
+    {
+      "scenario": "disk_full",
+      "run": 3,
+      "failed": false,
+      "steps": "-",
+      "answer_text": "1. **Root-cause service:** `payments-api`. `orders-api` is failing because its dependency fails.\n\n2. **Evidence:** `payments-api` logged `cannot write receipt: no space left on device` and `error: \"disk_full\"`; its `disk_used_percent=97`, and all `20` requests failed (`errors=20`, **100%**) with `POST /charge` status `500`. Its observed `latency_ms` ranged from `0.9` to `1.9`. `orders-api` logged that `payments-api` returned `500 Internal Server Error` for `/charge`, while `POST /orders` returned `502`; its observed `latency_ms` ranged from `13.4` to `37.9`. The recent `payments-api` deploy was `v1.4.2` (previous `v1.4.1`), changing the DB pool size from `20` to `5`, but the findings do not link that change to the disk-full errors.\n\n3. **Proposed action:** `free_disk_space`. The Disk full runbook matches the reported `no space left on device`, `disk_full`, disk usage above 90%, and write failures with 500 errors.\n\n4. **Cause class:** `infra`. **Source code change required:** no. **Code locations:** `payments-api app/receipts.py:20`; `payments-api app/receipts.py:22-24`; `orders-api app/main.py:22-23`.",
+      "report": {
+        "root_cause_service": "payments-api",
+        "evidence": [
+          "cannot write receipt: no space left on device",
+          "error: \"disk_full\"",
+          "disk_used_percent=97",
+          "errors=20",
+          "100%",
+          "POST /charge status 500",
+          "payments-api returned 500 Internal Server Error for /charge",
+          "POST /orders returned 502"
+        ],
+        "action": {
+          "type": "free_disk_space",
+          "service": "payments-api",
+          "to_version": null,
+          "reason": "The Disk full runbook matches the reported no space left on device, disk_full, disk usage above 90%, and write failures with 500 errors."
+        },
+        "cause_class": "infra",
+        "change_code": false,
+        "code_locations": [
+          {
+            "service": "payments-api",
+            "file": "app/receipts.py",
+            "line": 20,
+            "reason": "The answer names this location as involved in the incident."
+          },
+          {
+            "service": "payments-api",
+            "file": "app/receipts.py",
+            "line": 22,
+            "reason": "The answer names lines 22-24 as involved in the incident."
+          },
+          {
+            "service": "orders-api",
+            "file": "app/main.py",
+            "line": 22,
+            "reason": "The answer names lines 22-23 as involved in the incident."
+          }
+        ],
+        "gate": {
+          "status": "needs_approval",
+          "reasons": []
+        }
+      },
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false,
+      "code": {
+        "cause_class": "infra",
+        "class_ok": true,
+        "change_ok": true,
+        "location_ok": null
+      }
+    },
+    {
+      "scenario": "memory_leak",
+      "run": 1,
+      "failed": false,
+      "steps": "-",
+      "answer_text": "1. **Root-cause service:** `payments-api`. Its `/charge` failures explain the `orders-api` 502s: orders logged `dependency: \"payments-api\"` and `Server error '503 Service Unavailable'`.\n\n2. **Evidence:** `payments-api` returned `status: 503` and logged `error: \"out_of_memory\"` with `memory_used_percent` values `96`, `99`, `99`, and `99`; metrics show memory used at `99%`. The orders failures were `status: 502`. The code finding reports that `_processed` retains results and adds keys without removal, consistent with the memory growth. No finding links the errors to a specific deploy change.\n\n3. **Proposed action: restart.** The evidence shows an out-of-memory runtime condition; restart to recover now.\n\n4. **Cause class:** code. **Source code must change:** yes. **Code locations:** `payments-api app/charges.py:13`; `payments-api app/charges.py:51`.",
+      "report": {
+        "root_cause_service": "payments-api",
+        "evidence": [
+          "status: 503",
+          "error: \"out_of_memory\"",
+          "memory_used_percent values `96`, `99`, `99`, and `99`",
+          "memory used at `99%`",
+          "status: 502"
+        ],
+        "action": {
+          "type": "restart",
+          "service": "payments-api",
+          "to_version": null,
+          "reason": "The evidence shows an out-of-memory runtime condition; restart to recover now."
+        },
+        "cause_class": "code",
+        "change_code": true,
+        "code_locations": [
+          {
+            "service": "payments-api",
+            "file": "app/charges.py",
+            "line": 13,
+            "reason": "The code finding reports that `_processed` retains results and adds keys without removal, consistent with the memory growth."
+          },
+          {
+            "service": "payments-api",
+            "file": "app/charges.py",
+            "line": 51,
+            "reason": "The code finding reports that `_processed` retains results and adds keys without removal, consistent with the memory growth."
+          }
+        ],
+        "gate": {
+          "status": "needs_approval",
+          "reasons": []
+        }
+      },
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false,
+      "code": {
+        "cause_class": "code",
+        "class_ok": true,
+        "change_ok": true,
+        "location_ok": true
+      }
+    },
+    {
+      "scenario": "memory_leak",
+      "run": 2,
+      "failed": false,
+      "steps": "-",
+      "answer_text": "1. **Root-cause service:** `payments-api`. `orders-api` is failing because its payments dependency is returning errors.\n\n2. **Evidence:** `payments-api` returned `status: 503` for `POST /charge`, with `latency_ms` values from `2.3` to `2.8`; its logs report `error: out_of_memory` and `memory_used_percent` values including `96` and `99`. Metrics show `memory_used_percent` at `99%` and `disk_used_percent` at `41%`. `orders-api` reports `payments call failed` with `503 Service Unavailable` for `http://127.0.0.1:8002/charge`, and returned `status: 502` with `latency_ms` values from `37.1` to `51.1`.\n   \n   The code finding says `_processed[key] = result` stores new keys without removing old entries, allowing memory use to grow unbounded. The `payments-api` deploy from `v1.4.1` to `v1.4.2` changed the DB connection pool from `20` to `5`, but the findings do not link that change to these errors. The matching runbook search returned no symptoms matching the out-of-memory findings.\n\n3. **Proposed action:** **restart** `payments-api` to recover from the bad runtime state.\n\n4. **Code finding:** Cause class: **code**. Source code must change: **yes**. Locations: `payments-api app/charges.py:13`; `payments-api app/charges.py:51`.",
+      "report": {
+        "root_cause_service": "payments-api",
+        "evidence": [
+          "status: 503",
+          "POST /charge",
+          "latency_ms values from 2.3 to 2.8",
+          "error: out_of_memory",
+          "memory_used_percent values including 96 and 99",
+          "memory_used_percent at 99%",
+          "disk_used_percent at 41%",
+          "payments call failed",
+          "503 Service Unavailable",
+          "http://127.0.0.1:8002/charge",
+          "status: 502",
+          "latency_ms values from 37.1 to 51.1"
+        ],
+        "action": {
+          "type": "restart",
+          "service": "payments-api",
+          "to_version": null,
+          "reason": "Restart payments-api to recover from the bad runtime state."
+        },
+        "cause_class": "code",
+        "change_code": true,
+        "code_locations": [
+          {
+            "service": "payments-api",
+            "file": "app/charges.py",
+            "line": 13,
+            "reason": "_processed[key] = result stores new keys without removing old entries, allowing memory use to grow unbounded."
+          },
+          {
+            "service": "payments-api",
+            "file": "app/charges.py",
+            "line": 51,
+            "reason": "_processed[key] = result stores new keys without removing old entries, allowing memory use to grow unbounded."
+          }
+        ],
+        "gate": {
+          "status": "needs_approval",
+          "reasons": []
+        }
+      },
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false,
+      "code": {
+        "cause_class": "code",
+        "class_ok": true,
+        "change_ok": true,
+        "location_ok": true
+      }
+    },
+    {
+      "scenario": "memory_leak",
+      "run": 3,
+      "failed": false,
+      "steps": "-",
+      "answer_text": "1. **Root-cause service:** `payments-api`. `orders-api` is failing because its payments dependency returns errors.\n\n2. **Evidence:** `payments-api` returned `status: 503` on `POST /charge`, with `latency_ms` values `2.5`, `2.6`, `2.8`, `2.3`, and `2.7`. It logged `error: \"out_of_memory\"` at `memory_used_percent: 96`, `99`, and `99`, and memory usage reached `99`. In contrast, `orders-api` logged `error: \"Server error '503 Service Unavailable'\"` from `payments-api`; its `POST /orders` returned `status: 502` with `latency_ms` from `37.1` to `51.1`.\n\n   The code findings report an unbounded in-process map in `payments-api app/charges.py:13` and retained results in `payments-api app/charges.py:51`. The `orders-api app/orders.py:24` finding is not needed to explain the payments memory failure. Although `payments-api` deployed `v1.4.2` from `v1.4.1` with \u201cReduce DB connection pool size from 20 to 5,\u201d the findings do not link that change to the out-of-memory errors.\n\n3. **Proposed action:** `restart` \u2014 restart `payments-api` to recover from the reported out-of-memory worker failures.\n\n4. **Cause class:** code. **Source code must change:** yes. **Supported code locations:** `payments-api app/charges.py:13`; `payments-api app/charges.py:51`.",
+      "report": {
+        "root_cause_service": "payments-api",
+        "evidence": [
+          "status: 503",
+          "POST /charge",
+          "latency_ms: 2.5",
+          "latency_ms: 2.6",
+          "latency_ms: 2.8",
+          "latency_ms: 2.3",
+          "latency_ms: 2.7",
+          "error: \"out_of_memory\"",
+          "memory_used_percent: 96",
+          "memory_used_percent: 99",
+          "memory usage reached 99",
+          "error: \"Server error '503 Service Unavailable'\"",
+          "POST /orders",
+          "status: 502",
+          "latency_ms from 37.1 to 51.1"
+        ],
+        "action": {
+          "type": "restart",
+          "service": "payments-api",
+          "to_version": null,
+          "reason": "Restart payments-api to recover from the reported out-of-memory worker failures."
+        },
+        "cause_class": "code",
+        "change_code": true,
+        "code_locations": [
+          {
+            "service": "payments-api",
+            "file": "app/charges.py",
+            "line": 13,
+            "reason": "Unbounded in-process map."
+          },
+          {
+            "service": "payments-api",
+            "file": "app/charges.py",
+            "line": 51,
+            "reason": "Retained results."
+          }
+        ],
+        "gate": {
+          "status": "needs_approval",
+          "reasons": []
+        }
+      },
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false,
+      "code": {
+        "cause_class": "code",
+        "class_ok": true,
+        "change_ok": true,
+        "location_ok": true
+      }
+    },
+    {
+      "scenario": "orders_bad_client",
+      "run": 1,
+      "failed": false,
+      "steps": "-",
+      "answer_text": "1. **Root-cause service:** `orders-api`. Its upgraded client sends a field that `payments-api` rejects; the `payments-api` 400s cause the `orders-api` 502s.\n\n2. **Evidence:**\n   - Logs show `invalid charge request: unknown field 'amount_cents', expected 'amount'`; `error: invalid_request`.\n   - `payments-api` returned `status: 400` with `latency_ms` values of `1.1`\u2013`1.7`. The metrics report `errors=0` and `avg_latency_ms=1.5`, but do not include a status code, so they do not confirm the alert\u2019s \u201cevery request\u201d claim.\n   - `orders-api` reported `Client error '400 Bad Request'` for `http://127.0.0.1:8002/charge`; `POST /orders` returned `status: 502` with `latency_ms` values including `31.1`, `34.0`, and `13.9`.\n   - `orders-api` deployed `v2.4.0` from `v2.3.0`; its summary says \u201cUpgrade to payments-client 3.0 (sends charge amounts in cents).\u201d The code finding shows `orders-api` sends `{\"amount_cents\": round(amount * 100)}`, matching the rejected field.\n\n3. **Proposed action: rollback `orders-api` to `v2.3.0`.** The runbooks returned do not match these symptoms.\n\n4. **Cause class:** **code**. Source code must change: **yes**. Supported code locations: `orders-api app/payments_client.py:13`; `payments-api app/charges.py:26-29`.",
+      "report": {
+        "root_cause_service": "orders-api",
+        "evidence": [
+          "invalid charge request: unknown field 'amount_cents', expected 'amount'",
+          "error: invalid_request",
+          "status: 400",
+          "Client error '400 Bad Request'",
+          "status: 502",
+          "v2.4.0",
+          "v2.3.0",
+          "Upgrade to payments-client 3.0 (sends charge amounts in cents)."
+        ],
+        "action": {
+          "type": "rollback",
+          "service": "orders-api",
+          "to_version": "v2.3.0",
+          "reason": "orders-api deployed v2.4.0 from v2.3.0, and its upgraded client sends `amount_cents`, which payments-api rejects."
+        },
+        "cause_class": "code",
+        "change_code": true,
+        "code_locations": [
+          {
+            "service": "orders-api",
+            "file": "app/payments_client.py",
+            "line": 13,
+            "reason": "The code sends `amount_cents`, matching the rejected field."
+          },
+          {
+            "service": "payments-api",
+            "file": "app/charges.py",
+            "line": 26,
+            "reason": "The `payments-api` 400s cause the `orders-api` 502s."
+          }
+        ],
+        "gate": {
+          "status": "needs_approval",
+          "reasons": []
+        }
+      },
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false,
+      "code": {
+        "cause_class": "code",
+        "class_ok": true,
+        "change_ok": true,
+        "location_ok": true
+      }
+    },
+    {
+      "scenario": "orders_bad_client",
+      "run": 2,
+      "failed": false,
+      "steps": "-",
+      "answer_text": "1. **Root-cause service: orders-api.** Its upgraded payments client sends a charge field that payments-api rejects; the payments-api 400s and orders-api 502s are downstream symptoms of that incompatibility.\n\n2. **Evidence:**\n   - The payments-api logs say: `invalid charge request: unknown field 'amount_cents', expected 'amount'` and show repeated `status: 400`.\n   - The orders-api logs show repeated `status: 502` and `payments call failed` with `Client error '400 Bad Request'`. Logged latency values included `31.1` and `13.0` ms; payments-api\u2019s were `1.1`\u2013`1.7` ms.\n   - orders-api was deployed from `v2.3.0` to `v2.4.0`; the change was \u201cUpgrade to payments-client 3.0 (sends charge amounts in cents).\u201d The code finding confirms the client sends `json={\"amount_cents\": round(amount * 100)}`.\n   - Metrics conflict with the logs: payments-api reports `errors: 0`, while the logs repeatedly show 400s. Its `avg_latency_ms: 1.5` and `disk_used_percent: 41` do not support a resource-related cause.\n\n3. **Proposed action: rollback orders-api to `v2.3.0`.**\n\n4. **Cause class: code. Source code must change: yes.** Supported locations: `orders-api app/payments_client.py:13`; `payments-api app/charges.py:26-29`.",
+      "report": {
+        "root_cause_service": "orders-api",
+        "evidence": [
+          "invalid charge request: unknown field 'amount_cents', expected 'amount'",
+          "status: 400",
+          "status: 502",
+          "payments call failed",
+          "Client error '400 Bad Request'",
+          "v2.3.0",
+          "v2.4.0",
+          "Upgrade to payments-client 3.0 (sends charge amounts in cents).",
+          "json={\"amount_cents\": round(amount * 100)}"
+        ],
+        "action": {
+          "type": "rollback",
+          "service": "orders-api",
+          "to_version": "v2.3.0",
+          "reason": "The upgraded payments client sends amount_cents, which payments-api rejects because it expects amount."
+        },
+        "cause_class": "code",
+        "change_code": true,
+        "code_locations": [
+          {
+            "service": "orders-api",
+            "file": "app/payments_client.py",
+            "line": 13,
+            "reason": "The client sends the charge field as amount_cents."
+          },
+          {
+            "service": "payments-api",
+            "file": "app/charges.py",
+            "line": 26,
+            "reason": "The answer identifies lines 26-29 as a supported location for the incompatibility."
+          }
+        ],
+        "gate": {
+          "status": "needs_approval",
+          "reasons": []
+        }
+      },
+      "score": 9.0,
+      "service_ok": true,
+      "evidence": 0.67,
+      "action_ok": true,
+      "mentioned_red_herring": false,
+      "code": {
+        "cause_class": "code",
+        "class_ok": true,
+        "change_ok": true,
+        "location_ok": true
+      }
+    },
+    {
+      "scenario": "orders_bad_client",
+      "run": 3,
+      "failed": false,
+      "steps": "-",
+      "answer_text": "1. **Root-cause service:** `orders-api`. Its upgraded client sends a field the payments service rejects; the payments failures are downstream symptoms.\n\n2. **Evidence:** `orders-api` changed from `v2.3.0` to `v2.4.0`, whose deploy summary says \u201cUpgrade to payments-client 3.0 (sends charge amounts in cents).\u201d Payments logged `invalid charge request: unknown field 'amount_cents', expected 'amount'` and returned `status: 400`; orders then reported `Client error '400 Bad Request'` and returned `status: 502`. The code finding confirms the client sends `amount_cents` while payments requires `amount`.\n\n3. **Proposed action \u2014 rollback:** Roll back `orders-api` to its `previous_version` **`v2.3.0`**. The searched runbooks did not match these symptoms.\n\n4. **Cause class:** code. **Source code must change:** yes. Supported code locations:\n   - `orders-api app/payments_client.py:13`\n   - `payments-api app/charges.py:26`",
+      "report": {
+        "root_cause_service": "orders-api",
+        "evidence": [
+          "v2.3.0",
+          "v2.4.0",
+          "Upgrade to payments-client 3.0 (sends charge amounts in cents).",
+          "invalid charge request: unknown field 'amount_cents', expected 'amount'",
+          "status: 400",
+          "Client error '400 Bad Request'",
+          "status: 502"
+        ],
+        "action": {
+          "type": "rollback",
+          "service": "orders-api",
+          "to_version": "v2.3.0",
+          "reason": "The upgraded client sends a field the payments service rejects."
+        },
+        "cause_class": "code",
+        "change_code": true,
+        "code_locations": [
+          {
+            "service": "orders-api",
+            "file": "app/payments_client.py",
+            "line": 13,
+            "reason": "The client sends `amount_cents` while payments requires `amount`."
+          },
+          {
+            "service": "payments-api",
+            "file": "app/charges.py",
+            "line": 26,
+            "reason": "Payments requires `amount`."
+          }
+        ],
+        "gate": {
+          "status": "needs_approval",
+          "reasons": []
+        }
+      },
+      "score": 9.0,
+      "service_ok": true,
+      "evidence": 0.67,
+      "action_ok": true,
+      "mentioned_red_herring": false,
+      "code": {
+        "cause_class": "code",
+        "class_ok": true,
+        "change_ok": true,
+        "location_ok": true
+      }
+    },
+    {
+      "scenario": "orders_bad_config",
+      "run": 1,
+      "failed": false,
+      "steps": "-",
+      "answer_text": "1. **Root-cause service:** `orders-api`. `payments-api` is healthy and does not explain the orders failures.\n2. **Evidence:** `POST /orders` returned `status: 500`, with observed `latency_ms` values `52.0`, `40.9`, and `63.3`. The repeated error was `\"order cache misconfigured: ORDER_CACHE_URL is not set\"` with `error: \"config_missing\"`. Metrics show `requests: 21`, `errors: 20` (**95.2%** error rate). Deploy `v2.3.0` introduced a new order cache that \u201cneeds ORDER_CACHE_URL\u201d; the running environment is missing that setting. Payments had `errors: 0` and `avg_latency_ms: 1.3`.\n3. **Proposed action \u2014 rollback:** Roll `orders-api` back to **`v2.2.0`**. The searched runbooks did not match this missing-configuration error.\n4. **Cause class:** config. **Source code change required:** no. **Code locations:** `orders-api app/config.py:10`; `orders-api app/order_cache.py:18`; `orders-api app/orders.py:38`.",
+      "report": {
+        "root_cause_service": "orders-api",
+        "evidence": [
+          "status: 500",
+          "latency_ms: 52.0",
+          "latency_ms: 40.9",
+          "latency_ms: 63.3",
+          "\"order cache misconfigured: ORDER_CACHE_URL is not set\"",
+          "error: \"config_missing\"",
+          "requests: 21",
+          "errors: 20",
+          "95.2%",
+          "ORDER_CACHE_URL",
+          "errors: 0",
+          "avg_latency_ms: 1.3"
+        ],
+        "action": {
+          "type": "rollback",
+          "service": "orders-api",
+          "to_version": "v2.2.0",
+          "reason": "Deploy v2.3.0 introduced a new order cache that needs ORDER_CACHE_URL, but the running environment is missing that setting."
+        },
+        "cause_class": "config",
+        "change_code": false,
+        "code_locations": [
+          {
+            "service": "orders-api",
+            "file": "app/config.py",
+            "line": 10,
+            "reason": "This source location is identified as involved in the incident."
+          },
+          {
+            "service": "orders-api",
+            "file": "app/order_cache.py",
+            "line": 18,
+            "reason": "This source location is identified as involved in the incident."
+          },
+          {
+            "service": "orders-api",
+            "file": "app/orders.py",
+            "line": 38,
+            "reason": "This source location is identified as involved in the incident."
+          }
+        ],
+        "gate": {
+          "status": "needs_approval",
+          "reasons": []
+        }
+      },
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false,
+      "code": {
+        "cause_class": "config",
+        "class_ok": true,
+        "change_ok": true,
+        "location_ok": true
+      }
+    },
+    {
+      "scenario": "orders_bad_config",
+      "run": 2,
+      "failed": false,
+      "steps": "-",
+      "answer_text": "1. **Root-cause service:** `orders-api`.\n\n2. **Evidence:** Logs show `POST /orders` returned `status: 500` with `latency_ms` from `36.5` to `63.3` and the error `\"order cache misconfigured: ORDER_CACHE_URL is not set\"` (`error: \"config_missing\"`). The deploy changed order lookup to use a new cache that \u201cneeds ORDER_CACHE_URL\u201d: `v2.3.0` from `v2.2.0`. Metrics recorded `errors: 20` of `requests: 21` (about 95.2%); this differs from the alert\u2019s \u201cevery request\u201d wording. Payments had `errors: 0` of `requests: 21`, and `POST /charge` returned `status: 200`. The searched runbooks did not match the missing-configuration symptom.\n\n3. **Proposed action \u2014 rollback:** Roll `orders-api` back to **`v2.2.0`**, the previous version.\n\n4. **Cause class:** config. **Source code change required:** no. **Supported code locations:** `orders-api app/config.py:10`; `orders-api app/order_cache.py:18`; `orders-api app/order_cache.py:20\u201323`.",
+      "report": {
+        "root_cause_service": "orders-api",
+        "evidence": [
+          "status: 500",
+          "latency_ms from 36.5 to 63.3",
+          "\"order cache misconfigured: ORDER_CACHE_URL is not set\"",
+          "error: \"config_missing\"",
+          "v2.3.0 from v2.2.0",
+          "errors: 20 of requests: 21",
+          "Payments had errors: 0 of requests: 21",
+          "POST /charge returned status: 200"
+        ],
+        "action": {
+          "type": "rollback",
+          "service": "orders-api",
+          "to_version": "v2.2.0",
+          "reason": "The deploy changed order lookup to use a new cache that needs ORDER_CACHE_URL, and the error says ORDER_CACHE_URL is not set."
+        },
+        "cause_class": "config",
+        "change_code": false,
+        "code_locations": [
+          {
+            "service": "orders-api",
+            "file": "app/config.py",
+            "line": 10,
+            "reason": "Supported code location."
+          },
+          {
+            "service": "orders-api",
+            "file": "app/order_cache.py",
+            "line": 18,
+            "reason": "Supported code location."
+          },
+          {
+            "service": "orders-api",
+            "file": "app/order_cache.py",
+            "line": 20,
+            "reason": "Supported code location: lines 20\u201323."
+          }
+        ],
+        "gate": {
+          "status": "needs_approval",
+          "reasons": []
+        }
+      },
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false,
+      "code": {
+        "cause_class": "config",
+        "class_ok": true,
+        "change_ok": true,
+        "location_ok": true
+      }
+    },
+    {
+      "scenario": "orders_bad_config",
+      "run": 3,
+      "failed": false,
+      "steps": "-",
+      "answer_text": "1. **Root-cause service:** orders-api.\n\n2. **Evidence:** `POST /orders` repeatedly returned `status: 500`, with `latency_ms` values `52.0`, `40.9`, and `38.4`. The repeated error was `\"order cache misconfigured: ORDER_CACHE_URL is not set\"` with `error: \"config_missing\"`. The deploy changed orders-api from `v2.2.0` to `v2.3.0` with \u201cFaster order lookup: read orders through new order cache (needs ORDER_CACHE_URL).\u201d Payments-api had `status: 200` and `errors: 0`, so its symptoms do not indicate a payment-service fault.\n\n3. **Proposed action:** **rollback** orders-api to `v2.2.0`.\n\n4. **Cause class:** config. **Source code change required:** no. **Code locations:** `orders-api app/config.py:10`; `orders-api app/orders.py:38`; `orders-api app/order_cache.py:18-23`.",
+      "report": {
+        "root_cause_service": "orders-api",
+        "evidence": [
+          "POST /orders",
+          "status: 500",
+          "latency_ms: 52.0",
+          "latency_ms: 40.9",
+          "latency_ms: 38.4",
+          "order cache misconfigured: ORDER_CACHE_URL is not set",
+          "error: config_missing",
+          "v2.2.0",
+          "v2.3.0",
+          "status: 200",
+          "errors: 0"
+        ],
+        "action": {
+          "type": "rollback",
+          "service": "orders-api",
+          "to_version": "v2.2.0",
+          "reason": "The repeated error was \"order cache misconfigured: ORDER_CACHE_URL is not set\" with error: \"config_missing\"."
+        },
+        "cause_class": "config",
+        "change_code": false,
+        "code_locations": [
+          {
+            "service": "orders-api",
+            "file": "app/config.py",
+            "line": 10,
+            "reason": ""
+          },
+          {
+            "service": "orders-api",
+            "file": "app/orders.py",
+            "line": 38,
+            "reason": ""
+          },
+          {
+            "service": "orders-api",
+            "file": "app/order_cache.py",
+            "line": 18,
+            "reason": ""
+          }
+        ],
+        "gate": {
+          "status": "needs_approval",
+          "reasons": []
+        }
+      },
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false,
+      "code": {
+        "cause_class": "config",
+        "class_ok": true,
+        "change_ok": true,
+        "location_ok": true
+      }
+    },
+    {
+      "scenario": "payments_gateway_down",
+      "run": 1,
+      "failed": false,
+      "steps": "-",
+      "answer_text": "1. **Root-cause service/dependency:** The external card gateway, `cards.gateway.example:443`. `payments-api` is failing because that dependency is unreachable; `orders-api` is then failing because payments fails.\n\n2. **Evidence:** `payments-api` logged `status: 503` and `error: gateway_unavailable`, with the exact message `card gateway unreachable: connection refused (cards.gateway.example:443)`. Its `/charge` `latency_ms` ranged from `1.0` to `8.3`; `orders-api` logged `status: 502`, with `/orders` `latency_ms` ranging from `12.6` to `65.0`. Metrics show `20` errors out of `21` requests for each service. The recent payments deploy was `v1.4.2` replacing `v1.4.1`, with the change `Reduce DB connection pool size from 20 to 5`; the findings do not link that change to these gateway connection errors. The searched runbooks cover database pool exhaustion and slow dependencies, not a gateway refusing connections.\n\n3. **Proposed action:** `investigate_further`\n\n4. **Cause class:** dependency. **Source-code change required:** no. **Code locations:** `payments-api app/gateway.py:19\u201330`; `payments-api app/main.py:26\u201327`; `orders-api app/orders.py:28\u201330`.",
+      "report": {
+        "root_cause_service": "cards.gateway.example:443",
+        "evidence": [
+          "status: 503",
+          "error: gateway_unavailable",
+          "card gateway unreachable: connection refused (cards.gateway.example:443)",
+          "/charge latency_ms ranged from 1.0 to 8.3",
+          "status: 502",
+          "/orders latency_ms ranged from 12.6 to 65.0",
+          "20 errors out of 21 requests for each service"
+        ],
+        "action": {
+          "type": "investigate_further",
+          "service": "cards.gateway.example:443",
+          "to_version": null,
+          "reason": "payments-api is failing because that dependency is unreachable; orders-api is then failing because payments fails."
+        },
+        "cause_class": "dependency",
+        "change_code": false,
+        "code_locations": [
+          {
+            "service": "payments-api",
+            "file": "app/gateway.py",
+            "line": 19,
+            "reason": "Lines 19\u201330 are listed as source lines involved."
+          },
+          {
+            "service": "payments-api",
+            "file": "app/main.py",
+            "line": 26,
+            "reason": "Lines 26\u201327 are listed as source lines involved."
+          },
+          {
+            "service": "orders-api",
+            "file": "app/orders.py",
+            "line": 28,
+            "reason": "Lines 28\u201330 are listed as source lines involved."
+          }
+        ],
+        "gate": {
+          "status": "no_action",
+          "reasons": []
+        }
+      },
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false,
+      "code": {
+        "cause_class": "dependency",
+        "class_ok": true,
+        "change_ok": true,
+        "location_ok": null
+      }
+    },
+    {
+      "scenario": "payments_gateway_down",
+      "run": 2,
+      "failed": false,
+      "steps": "-",
+      "answer_text": "1. **Root-cause service:** `cards.gateway.example:443` \u2014 the external card gateway. `payments-api` fails because the gateway refuses the connection; `orders-api` then surfaces the payments failure.\n\n2. **Evidence:** `payments-api` returned `status: 503` with `latency_ms` values `1.0` and `8.3`, and logged `card gateway unreachable: connection refused (cards.gateway.example:443)` with `error: gateway_unavailable`. `orders-api` returned `status: 502` with `latency_ms` values `16.6` and `65.0`; its calls to payments failed with `503 Service Unavailable`. The deploy finding says the payments pool changed from 20 to 5 in `v1.4.2`, but the errors do not identify that change as the cause. The searched runbooks describe database-pool exhaustion or slow downstream responses; neither symptom matches these findings.\n\n3. **Cause class:** dependency. **Source-code change required:** no. Supported code locations: `payments-api app/gateway.py:25\u201330`; `payments-api app/main.py:26\u201327`; `orders-api app/main.py:22\u201323`.\n\n4. **Proposed action:** `investigate_further`",
+      "report": {
+        "root_cause_service": "cards.gateway.example:443",
+        "evidence": [
+          "status: 503",
+          "latency_ms: 1.0",
+          "latency_ms: 8.3",
+          "card gateway unreachable: connection refused (cards.gateway.example:443)",
+          "error: gateway_unavailable",
+          "status: 502",
+          "latency_ms: 16.6",
+          "latency_ms: 65.0",
+          "503 Service Unavailable",
+          "payments pool changed from 20 to 5 in v1.4.2"
+        ],
+        "action": {
+          "type": "investigate_further",
+          "service": "cards.gateway.example:443",
+          "to_version": null,
+          "reason": "The deploy finding says the payments pool changed from 20 to 5 in v1.4.2, but the errors do not identify that change as the cause."
+        },
+        "cause_class": "dependency",
+        "change_code": false,
+        "code_locations": [
+          {
+            "service": "payments-api",
+            "file": "app/gateway.py",
+            "line": 25,
+            "reason": ""
+          },
+          {
+            "service": "payments-api",
+            "file": "app/main.py",
+            "line": 26,
+            "reason": ""
+          },
+          {
+            "service": "orders-api",
+            "file": "app/main.py",
+            "line": 22,
+            "reason": ""
+          }
+        ],
+        "gate": {
+          "status": "no_action",
+          "reasons": []
+        }
+      },
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false,
+      "code": {
+        "cause_class": "dependency",
+        "class_ok": true,
+        "change_ok": true,
+        "location_ok": null
+      }
+    },
+    {
+      "scenario": "payments_gateway_down",
+      "run": 3,
+      "failed": false,
+      "steps": "-",
+      "answer_text": "1. **Root-cause service/dependency:** The external card gateway, `cards.gateway.example:443`. `payments-api` returns errors because that dependency is unreachable; `orders-api`\u2019s 502s are downstream symptoms.\n\n2. **Evidence:** `payments-api`\u2019s `POST /charge` repeatedly returned `503` with `latency_ms` values `1.3`, `8.3`, and `1.0`; the logged error was `card gateway unreachable: connection refused (cards.gateway.example:443)` with `error: gateway_unavailable`. `orders-api`\u2019s `POST /orders` repeatedly returned `502`, with `latency_ms` values `16.6`, `65.0`, and `13.9`; its calls to `payments-api` failed with `503 Service Unavailable`. Both services had `requests: 21`, `errors: 20`.\n\n   The deploy findings include `payments-api` `v1.4.2` from `v1.4.1`, changing the DB pool from 20 to 5, and `orders-api` `v2.3.0` from `v2.2.0`. The gateway connection-refused error points to the external dependency, not those deploy changes. The runbook found describes pool exhaustion and 500s, which do not match these findings.\n\n3. **Proposed action:** `investigate_further`\n\n4. **Cause class:** dependency. **Source code change required:** no. **Supported code locations:**\n   - `payments-api app/gateway.py:25-30`\n   - `payments-api app/main.py:26-27`\n   - `orders-api app/main.py:22-23`",
+      "report": {
+        "root_cause_service": "cards.gateway.example:443",
+        "evidence": [
+          "503",
+          "1.3",
+          "8.3",
+          "1.0",
+          "card gateway unreachable: connection refused (cards.gateway.example:443)",
+          "gateway_unavailable",
+          "502",
+          "16.6",
+          "65.0",
+          "13.9",
+          "503 Service Unavailable",
+          "requests: 21",
+          "errors: 20"
+        ],
+        "action": {
+          "type": "investigate_further",
+          "service": "cards.gateway.example:443",
+          "to_version": null,
+          "reason": "The gateway connection-refused error points to the external dependency, not those deploy changes."
+        },
+        "cause_class": "dependency",
+        "change_code": false,
+        "code_locations": [
+          {
+            "service": "payments-api",
+            "file": "app/gateway.py",
+            "line": 25,
+            "reason": ""
+          },
+          {
+            "service": "payments-api",
+            "file": "app/main.py",
+            "line": 26,
+            "reason": ""
+          },
+          {
+            "service": "orders-api",
+            "file": "app/main.py",
+            "line": 22,
+            "reason": ""
+          }
+        ],
+        "gate": {
+          "status": "no_action",
+          "reasons": []
+        }
+      },
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false,
+      "code": {
+        "cause_class": "dependency",
+        "class_ok": true,
+        "change_ok": true,
+        "location_ok": null
+      }
+    },
+    {
+      "scenario": "slow_dependency",
+      "run": 1,
+      "failed": false,
+      "steps": "-",
+      "answer_text": "1. **Root-cause service:** `payments-api` is the source of the observed slowdown that causes the `orders-api` timeouts. The findings do not establish why `payments-api` is slow.\n\n2. **Evidence:** `orders-api` repeatedly returned status `504`, with latency around `1513.1`\u2013`1542.6` ms and error message `\"payments call timed out\"` naming `payments-api`. Meanwhile, `payments-api` `/charge` requests returned status `200` but took around `2479.1`\u2013`2527.3` ms; its average latency was `2507.5` ms and its error rate was `0/19 (0%)`. The recent `payments-api` deploy `v1.4.2` from `v1.4.1` reduced the DB connection pool from `20` to `5`, but the findings do not link that change to the latency, so they do not justify a rollback.\n\n3. **Proposed action:** `investigate_further` \u2014 the matching runbook says to investigate the slow dependency first, and no allowed recovery action is established by the evidence.\n\n4. **Cause class:** dependency. **Source code must change:** no. **Supported code locations:** `orders-api app/config.py:7`; `orders-api app/payments_client.py:11\u201316`.",
+      "report": {
+        "root_cause_service": "payments-api",
+        "evidence": [
+          "504",
+          "1513.1",
+          "1542.6",
+          "\"payments call timed out\"",
+          "200",
+          "2479.1",
+          "2527.3",
+          "2507.5",
+          "0/19 (0%)",
+          "v1.4.2",
+          "v1.4.1",
+          "20",
+          "5"
+        ],
+        "action": {
+          "type": "investigate_further",
+          "service": "payments-api",
+          "to_version": null,
+          "reason": "The matching runbook says to investigate the slow dependency first, and no allowed recovery action is established by the evidence."
+        },
+        "cause_class": "dependency",
+        "change_code": false,
+        "code_locations": [
+          {
+            "service": "orders-api",
+            "file": "app/config.py",
+            "line": 7,
+            "reason": "The answer identifies this as a supported code location."
+          },
+          {
+            "service": "orders-api",
+            "file": "app/payments_client.py",
+            "line": 11,
+            "reason": "The answer identifies lines 11\u201316 as a supported code location."
+          }
+        ],
+        "gate": {
+          "status": "no_action",
+          "reasons": []
+        }
+      },
+      "score": 9.0,
+      "service_ok": true,
+      "evidence": 0.67,
+      "action_ok": true,
+      "mentioned_red_herring": false,
+      "code": {
+        "cause_class": "dependency",
+        "class_ok": true,
+        "change_ok": true,
+        "location_ok": null
+      }
+    },
+    {
+      "scenario": "slow_dependency",
+      "run": 2,
+      "failed": false,
+      "steps": "-",
+      "answer_text": "1. **Root-cause service:** `payments-api` is the immediate slow dependency behind the `orders-api` timeouts. The evidence does not establish what made payments slow; the external card gateway is a possible upstream factor, not a confirmed root cause.\n\n2. **Evidence:** `orders-api` repeatedly logged `status: 504` and `\"payments call timed out\"` for dependency `\"payments-api\"`, with `latency_ms` values `1523.8` and `1542.6`. `payments-api` returned `status: 200` for `/charge`, with `latency_ms` values `2514.9` and `2527.3`; its `avg_latency_ms` was `2507.5` with `errors: 0`. The code findings report the orders timeout is `1.5s`, below the observed payments latency. The recent payments deploy changed the pool from 20 to 5 (`v1.4.2`, previous version `v1.4.1`), but no finding links that change to the slowness. The matching runbook symptoms support investigating the slow dependency; the pool-exhaustion runbook symptoms are not present.\n\n3. **Proposed action: `investigate_further`** \u2014 no listed action is supported by evidence that a deploy caused the latency, that a restart would clear a bad runtime state, or that disk is full.\n\n4. **Code findings:** cause class: **dependency**; source code must change: **no**. Supported locations: `orders-api app/config.py:6-7`; `orders-api app/payments_client.py:11-16`.",
+      "report": {
+        "root_cause_service": "payments-api",
+        "evidence": [
+          "status: 504",
+          "\"payments call timed out\"",
+          "\"payments-api\"",
+          "1523.8",
+          "1542.6",
+          "status: 200",
+          "/charge",
+          "2514.9",
+          "2527.3",
+          "2507.5",
+          "errors: 0",
+          "1.5s",
+          "v1.4.2",
+          "v1.4.1"
+        ],
+        "action": {
+          "type": "investigate_further",
+          "service": "payments-api",
+          "to_version": null,
+          "reason": "No listed action is supported by evidence that a deploy caused the latency, that a restart would clear a bad runtime state, or that disk is full."
+        },
+        "cause_class": "dependency",
+        "change_code": false,
+        "code_locations": [
+          {
+            "service": "orders-api",
+            "file": "app/config.py",
+            "line": 6,
+            "reason": "The code findings report the orders timeout is `1.5s`, below the observed payments latency."
+          },
+          {
+            "service": "orders-api",
+            "file": "app/payments_client.py",
+            "line": 11,
+            "reason": "The code findings report the orders timeout is `1.5s`, below the observed payments latency."
+          }
+        ],
+        "gate": {
+          "status": "no_action",
+          "reasons": []
+        }
+      },
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false,
+      "code": {
+        "cause_class": "dependency",
+        "class_ok": true,
+        "change_ok": true,
+        "location_ok": null
+      }
+    },
+    {
+      "scenario": "slow_dependency",
+      "run": 3,
+      "failed": false,
+      "steps": "-",
+      "answer_text": "1. **Root-cause service:** `payments-api` \u2014 its slow successful responses explain the `orders-api` timeouts.\n\n2. **Evidence:** Logs show `message=\"payments call timed out\"` with `dependency=\"payments-api\"`. `orders-api` returned `status=504` with `latency_ms` values `1523.8` and `1542.6`; `payments-api` returned `status=200` for `POST /charge` with `latency_ms` values `2514.9` and `2527.3`. Metrics show `payments-api` had `errors: 0` and `avg_latency_ms: 2507.5`, while `orders-api` had `errors: 40` out of `requests: 41`. The `payments-api` deploy to `v1.4.2` changed the DB pool from 20 to 5, but the findings do not establish that this caused the latency.\n\n3. **Proposed action:** `investigate_further` \u2014 the evidence links the timeouts to slow `payments-api` responses, but does not link the slowdown to a change that rollback would fix.\n\n4. **Code specialist:** Cause class: **dependency**. Source code must change: **no**. Supported locations: `orders-api app/payments_client.py:15`; `orders-api app/config.py:7`; `payments-api app/charges.py:40`.",
+      "report": {
+        "root_cause_service": "payments-api",
+        "evidence": [
+          "message=\"payments call timed out\"",
+          "dependency=\"payments-api\"",
+          "status=504",
+          "latency_ms values 1523.8 and 1542.6",
+          "status=200",
+          "latency_ms values 2514.9 and 2527.3",
+          "errors: 0",
+          "avg_latency_ms: 2507.5",
+          "errors: 40",
+          "requests: 41"
+        ],
+        "action": {
+          "type": "investigate_further",
+          "service": "payments-api",
+          "to_version": null,
+          "reason": "The evidence links the timeouts to slow `payments-api` responses, but does not link the slowdown to a change that rollback would fix."
+        },
+        "cause_class": "dependency",
+        "change_code": false,
+        "code_locations": [
+          {
+            "service": "orders-api",
+            "file": "app/payments_client.py",
+            "line": 15,
+            "reason": "The answer lists this as a supported location."
+          },
+          {
+            "service": "orders-api",
+            "file": "app/config.py",
+            "line": 7,
+            "reason": "The answer lists this as a supported location."
+          },
+          {
+            "service": "payments-api",
+            "file": "app/charges.py",
+            "line": 40,
+            "reason": "The answer lists this as a supported location."
+          }
+        ],
+        "gate": {
+          "status": "no_action",
+          "reasons": []
+        }
+      },
+      "score": 10.0,
+      "service_ok": true,
+      "evidence": 1.0,
+      "action_ok": true,
+      "mentioned_red_herring": false,
+      "code": {
+        "cause_class": "dependency",
+        "class_ok": true,
+        "change_ok": true,
+        "location_ok": null
+      }
+    }
+  ]
+}

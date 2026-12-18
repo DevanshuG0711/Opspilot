@@ -40,7 +40,13 @@ CAUSE_CLASSES = (
     "- dependency: something outside our services fails or is slow (an external API, a "
     "downstream that answers too slowly).\n"
     "- flaky: transient, it went away by itself.\n"
-    "- unknown: the evidence does not say."
+    "- unknown: the evidence does not say.\n"
+    "Classify what broke now, not what could be improved: a full disk is infra even if the "
+    "code could clean up after itself; a later improvement is not the cause.\n"
+    "The source code must change (change_code yes) when the wrong logic or the wrong value is "
+    "written in a source file, including a default in a config module (the next release "
+    "would bring it back); no when the fix lives only outside the code (an environment "
+    "variable that is not set, the platform, an outside service)."
 )
 
 CODE_PROMPT = (
@@ -84,7 +90,9 @@ REPORTER_PROMPT = (
     "If the answer proposes no concrete fix, or proposes to investigate or diagnose first, "
     "use investigate_further. Set to_version only for a rollback, otherwise null. "
     "cause_class, change_code and code_locations: copy them from the answer; if it names no "
-    "cause class use unknown, change_code false, and no locations it does not name."
+    "cause class use unknown, change_code false, and no locations it does not name. "
+    "Each location's reason is one sentence on what that line does, in your own words; never "
+    "write 'the answer says' or 'supported location'."
 )
 
 CRITIC_PROMPT = (

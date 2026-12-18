@@ -164,3 +164,27 @@ def test_give_up_hook_hears_only_about_the_last_failure():
         q.jobs[0]["run_after"] = None  # the in-memory queue does not wait out the backoff anyway
     assert q.jobs[0]["status"] == "failed"
     assert heard == [(q.jobs[0]["id"], "RuntimeError: LLM down")]
+
+
+def test_email_names_cause_class_and_code_change_but_never_paths_or_reasons():
+    report = {
+        "root_cause_service": "payments-api",
+        "evidence": ["x"],
+        "action": ROLLBACK,
+        "cause_class": "config",
+        "change_code": True,
+        "code_locations": [
+            {"service": "payments-api", "file": "evil.example/x.py", "line": 6, "reason": "click"}
+        ],
+    }
+    email = build_email(record(), {**paused(ROLLBACK), "report": report}, "http://x", KNOWN)
+    assert (
+        "Cause class: config\nCode must change: yes\nCode locations: 1, listed on the page"
+        in (email["text"])
+    )
+    assert "evil" not in json.dumps(email) and "click" not in email["text"]
+    odd = {**report, "cause_class": "<b>pwned</b>"}
+    email = build_email(record(), {**paused(ROLLBACK), "report": odd}, "http://x", KNOWN)
+    assert "Cause class" not in email["text"] and "pwned" not in json.dumps(email)
+    # a report from before R5 has none of these fields: the email simply leaves them out
+    assert "Cause class" not in build_email(record(), paused(ROLLBACK), "http://x", KNOWN)["text"]

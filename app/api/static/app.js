@@ -153,6 +153,20 @@ async function openIncident(id) {
       el("h4", "Evidence"),
       list(r.evidence),
     );
+    // R5: the code specialist's verdict (reports from before R5 do not have these fields)
+    if (r.cause_class && r.cause_class !== "unknown") {
+      report.append(
+        el("h4", "Code"),
+        facts([
+          ["Cause class", r.cause_class],
+          ["Code must change", typeof r.change_code === "boolean" ? (r.change_code ? "yes" : "no") : ""],
+        ]),
+      );
+      const places = (r.code_locations || []).map(
+        (c) => `${c.service} ${c.file}:${c.line}${c.reason ? " - " + c.reason : ""}`,
+      );
+      if (places.length) report.append(list(places));
+    }
     const details = el("details");
     details.append(el("summary", "Full reasoning"), el("pre", inv.answer));
     report.append(details);

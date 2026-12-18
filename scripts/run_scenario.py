@@ -9,7 +9,8 @@ Usage:
         python scripts/approve.py <thread_id> approve|reject --by NAME [--execute]
     add --execute to carry out an approved action on the local platform (multi/critic only):
         first: python scripts/local_platform.py up <scenario>
-    add --code (multi/critic) for the code specialist (R5): reads data/customer_code
+    add --code (multi/critic) for the code specialist (R5): reads GitHub when CODE_REPO is set,
+    else data/customer_code
     add --live to investigate from App Insights instead of the recorded files (browser sign-in once):
         first: local_platform.py up <scenario>, send traffic, wait ~3 min for ingestion
 """
@@ -22,7 +23,7 @@ from pathlib import Path
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
 
-from app.adapters.code.local import LocalCodeSnapshots
+from app.adapters.code.factory import build_code_reader
 from app.adapters.executor.local import LocalExecutor, LocalPlatform
 from app.adapters.llm.factory import build_chat_model
 from app.adapters.runbooks.factory import build_runbook_search
@@ -67,9 +68,7 @@ if live:  # only this platform run's time window, so older runs do not mix in
     print("telemetry: App Insights |", telemetry.window)
 else:
     telemetry = LocalTelemetry(folder)
-code = (
-    LocalCodeSnapshots(Path("data/customer_code"), KNOWN_SERVICES) if "--code" in sys.argv else None
-)
+code = build_code_reader(settings, KNOWN_SERVICES) if "--code" in sys.argv else None
 print("code specialist:", "on" if code else "off")
 telemetry_tools = make_telemetry_tools(telemetry)
 runbook_tools = make_runbook_tools(runbooks)

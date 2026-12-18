@@ -37,6 +37,11 @@ class Settings(BaseSettings):
     platform: str = "local"
     azure_subscription_id: str | None = None  # not a secret: access comes from roles
     container_apps_resource_group: str | None = None
+    # R5e: the customer's code on GitHub, "owner/name"; a tag <service>-<version> per release.
+    # Unset: the local folders in data/customer_code. Not a secret.
+    code_repo: str | None = None
+    # Fine-grained token: that ONE repository, Contents read-only. Not needed for a public repo.
+    github_token: SecretStr | None = None
 
 
 def get_settings() -> Settings:

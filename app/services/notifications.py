@@ -10,13 +10,14 @@ import re
 from html import escape
 from typing import Protocol
 
-from app.domain.actions import ActionType
+from app.domain.actions import ActionType, CauseClass
 from app.domain.incidents import IncidentRecord
 from app.services.alerts import symptoms
 
 SAFE_ID = re.compile(r"^inc-\d{8}-\d{4}-[0-9a-f]{4}$")
 SAFE_VERSION = re.compile(r"^v?\d+(\.\d+){0,3}$")
 ACTIONS = {t.value for t in ActionType}
+CLASSES = {c.value for c in CauseClass}
 GATE = {
     "needs_approval": "waiting for an approver",
     "no_action": "no write action proposed",
@@ -38,6 +39,22 @@ def proposed_action(investigation: dict | None, known_services: set[str]) -> str
     version = action.get("to_version") or ""
     to = f" to {version}" if SAFE_VERSION.match(version) else ""
     return f"{action['type']} {action['service']}{to}"
+
+
+def code_lines(report: dict) -> list[str]:
+    """R5: what kind of fault, and whether code must change. Only the class from the fixed list,
+    a yes/no and a count: file names (config.py looks like a web address to a mail app) and the
+    reasons (LLM text) stay on the page."""
+    cause = report.get("cause_class")
+    if cause not in CLASSES or cause == "unknown":
+        return []
+    lines = [f"Cause class: {cause}"]
+    if isinstance(report.get("change_code"), bool):
+        lines.append(f"Code must change: {'yes' if report['change_code'] else 'no'}")
+    locations = report.get("code_locations")
+    if isinstance(locations, list) and locations:
+        lines.append(f"Code locations: {min(len(locations), 99)}, listed on the page")
+    return lines
 
 
 def build_email(
@@ -68,6 +85,7 @@ def build_email(
             f"Root cause (OpsPilot): {root if root in known_services else 'see the page'}",
             f"Proposed action: {action}",
             f"Safety gate: {GATE.get(gate, 'see the page')}",
+            *code_lines(report),
         ]
     lines += ["", f"Open the report: {link}", "Only signed-in approvers can approve, on the page."]
 
