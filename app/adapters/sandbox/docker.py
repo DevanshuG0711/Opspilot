@@ -97,6 +97,9 @@ class DockerSandbox:
                 )
             except subprocess.TimeoutExpired:
                 subprocess.run(["docker", "kill", name], capture_output=True, check=False)
+                # --rm removes it in the background; rm -f waits until it is really gone (and
+                # is a no-op if --rm was faster), so no stuck container outlives run()
+                subprocess.run(["docker", "rm", "-f", name], capture_output=True, check=False)
                 return SuiteRun(
                     status=SuiteStatus.TIMEOUT, output=f"[sandbox] stopped after {self.timeout_s} s"
                 )
