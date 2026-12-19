@@ -260,6 +260,19 @@ function fixSection(d) {
       ]),
     );
   }
+  const loop = d.fix_loop;
+  if (loop) {
+    box.append(
+      el("h4", "After the pull request"),
+      facts([
+        ["Stage", loop.stage],
+        ["Detail", loop.detail],
+        ["Fixed release", loop.fixed_version],
+        ["Deployed", loop.deployed_at ? when(loop.deployed_at) : ""],
+        ["Checked", when(loop.checked_at)],
+      ]),
+    );
+  }
   const pr = f.pull_request;
   if (pr) {
     if (pr.url && PR_URL.test(pr.url)) {

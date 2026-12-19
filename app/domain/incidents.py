@@ -32,3 +32,4 @@ class IncidentRecord(Incident):
     opened_at: datetime
     resolved_at: datetime | None = None
     thread_id: str | None = None  # set once an investigation was started for it
+    fix_loop: dict | None = None  # R6f: where the code fix is (services/fix_loop.py)

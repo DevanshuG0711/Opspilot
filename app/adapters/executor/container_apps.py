@@ -208,7 +208,10 @@ class AzureContainerApps:
 
 def build_container_apps(settings) -> AzureContainerApps:
     """Wire the real thing: managed identity in Azure (browser sign-in on the laptop)."""
-    if not (settings.azure_subscription_id and settings.container_apps_resource_group):
+    # the subscription is also the 3rd part of the App Insights resource id (laptop: no new setting)
+    resource = (settings.appinsights_resource_id or "").split("/")
+    subscription = settings.azure_subscription_id or (resource[2] if len(resource) > 2 else None)
+    if not (subscription and settings.container_apps_resource_group):
         raise RuntimeError(
             "PLATFORM=containerapps needs AZURE_SUBSCRIPTION_ID and CONTAINER_APPS_RESOURCE_GROUP"
         )
@@ -217,5 +220,5 @@ def build_container_apps(settings) -> AzureContainerApps:
     from app.adapters.azure_auth import build_credential
 
     credential = build_credential(settings.azure_tenant_id)
-    client = ContainerAppsAPIClient(credential, settings.azure_subscription_id)
+    client = ContainerAppsAPIClient(credential, subscription)
     return AzureContainerApps(client, settings.container_apps_resource_group)
