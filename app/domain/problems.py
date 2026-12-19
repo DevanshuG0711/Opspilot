@@ -38,7 +38,35 @@ class Decision(StrEnum):
     WATCH = "watch"  # keep a record, wake no one
 
 
+class EndpointHealth(BaseModel):
+    """R7a: how one endpoint did in a time window: all requests and the 5xx among them."""
+
+    service: str
+    endpoint: str
+    total: int
+    server_errors: int
+
+    @property
+    def rate(self) -> float:
+        return self.server_errors / self.total if self.total else 0.0
+
+
+class DeployRegression(BaseModel):
+    """R7a: the deploy guard's evidence: a deploy made this endpoint clearly worse.
+    Numbers, versions and names only (checked again before they reach an alert)."""
+
+    service: str  # the service that was deployed
+    version: str
+    previous_version: str | None
+    deployed_at: datetime
+    endpoint_service: str  # where users felt it (the deployed service or one that calls it)
+    endpoint: str
+    before: EndpointHealth
+    after: EndpointHealth
+
+
 class Triaged(BaseModel):
     problem: Problem
     decision: Decision
     reason: str  # one sentence a human can check
+    deploy: DeployRegression | None = None  # R7a: set when the deploy guard paged it

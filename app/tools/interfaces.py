@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Protocol
 
 from app.domain.fixes import SuiteRun
-from app.domain.problems import Problem
+from app.domain.problems import EndpointHealth, Problem
 
 
 class TelemetryReader(Protocol):
@@ -41,6 +41,15 @@ class ProblemSource(Protocol):
     def find_calls(
         self, start: datetime, end: datetime
     ) -> list[tuple[str, str]]: ...  # (caller, callee)
+
+    def endpoint_health(self, start: datetime, end: datetime) -> list[EndpointHealth]: ...  # R7a
+
+
+class DeployHistory(Protocol):
+    """R7a: what was deployed when (Azure revisions, or a file). Read-only.
+    Each deploy: {"ts", "service", "version", "previous_version", "deployed_by", "summary"}."""
+
+    def deploys(self, service: str) -> list[dict]: ...
 
 
 class ActionExecutor(Protocol):

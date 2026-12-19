@@ -1,6 +1,6 @@
 """Problem detector on App Insights (R2a): what is failing in a time window, grouped.
 
-Three fixed KQL queries, one per signal. Only the time window changes, and it travels as an
+Fixed KQL queries, one per signal (+ endpoint health for the R7a deploy guard). Only the time window changes, and it travels as an
 argument of the API call, never inside the query text: nothing from outside ever enters KQL.
 """
 
@@ -8,7 +8,7 @@ import json
 from datetime import datetime
 
 from app.adapters.telemetry.appinsights import RunWindowQuery
-from app.domain.problems import Problem, ProblemKind
+from app.domain.problems import EndpointHealth, Problem, ProblemKind
 
 # Counting: sum(itemCount), never count(). An app that samples stores one row for several events
 # and writes how many in itemCount (1 when nothing is sampled): the sum estimates the real count.
@@ -49,6 +49,13 @@ CALLS = r"""dependencies
     on $left.id == $right.operation_ParentId
 | where caller != callee
 | summarize calls = count() by caller, callee"""
+
+# R7a deploy guard: every endpoint's requests and 5xx in a window (healthy ones too: the "before"
+# side of a comparison is usually all green).
+ENDPOINT_HEALTH = r"""requests
+| summarize total = sum(itemCount), server_errors = sumif(itemCount, toint(resultCode) >= 500)
+            by service = cloud_RoleName, operation = name
+| top 200 by total desc"""
 
 KIND_ORDER = list(ProblemKind)
 
@@ -102,6 +109,17 @@ class AppInsightsProblems:
 
     def find_calls(self, start: datetime, end: datetime) -> list[tuple[str, str]]:
         return [(r["caller"], r["callee"]) for r in self.run(CALLS, start, end)]
+
+    def endpoint_health(self, start: datetime, end: datetime) -> list[EndpointHealth]:
+        return [
+            EndpointHealth(
+                service=r["service"],
+                endpoint=r["operation"],
+                total=r["total"],
+                server_errors=r["server_errors"],
+            )
+            for r in self.run(ENDPOINT_HEALTH, start, end)
+        ]
 
 
 def build_problem_source(settings) -> AppInsightsProblems:

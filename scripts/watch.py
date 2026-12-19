@@ -7,6 +7,8 @@ Usage:
     options: --every SECONDS (300)  --window MINUTES (15)  --no-db (incidents kept in memory)
              --investigate   queue an investigation per new incident (needs Postgres); the
              worker runs it, emails, and it pauses for an approver on the web page
+             --deploys FILE  deploy history for the R7a deploy guard (PLATFORM=containerapps:
+             Azure revisions, no file needed); --no-guard turns the guard off
 The window is longer than the cycle on purpose: rows reach App Insights late, so every minute is
 looked at more than once. Dedup makes that safe.
 """
@@ -18,6 +20,7 @@ import time
 from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
 
+from app.adapters.deploys import build_deploy_history
 from app.adapters.telemetry.appinsights_problems import build_problem_source
 from app.adapters.telemetry.local import KNOWN_SERVICES
 from app.core.config import get_settings
@@ -25,6 +28,7 @@ from app.domain.problems import Decision
 from app.persistence.incidents import InMemoryIncidentStore
 from app.persistence.stores import open_stores
 from app.services.alerts import build_alert
+from app.services.deploy_guard import guard
 from app.services.incidents import QUIET, group_incidents, track
 from app.services.triage import triage
 
@@ -34,10 +38,13 @@ parser.add_argument("--every", type=int, default=300, help="seconds between cycl
 parser.add_argument("--window", type=int, default=15, help="minutes looked at in each cycle")
 parser.add_argument("--investigate", action="store_true")
 parser.add_argument("--no-db", action="store_true")
+parser.add_argument("--deploys", help="deploy history file (JSONL) for the deploy guard")
+parser.add_argument("--no-guard", action="store_true", help="turn the R7a deploy guard off")
 args = parser.parse_args()
 
 settings = get_settings()
 source = build_problem_source(settings)
+history = None if args.no_guard else build_deploy_history(settings, args.deploys)
 use_db = settings.database_url and not args.no_db
 db_url = settings.database_url.get_secret_value() if use_db else None
 if args.investigate and not db_url:
@@ -59,6 +66,10 @@ def cycle(store, jobs) -> None:
     now = datetime.now(UTC)
     triaged = triage(source.find_problems(now - timedelta(minutes=args.window), now))
     calls = source.find_calls(now - timedelta(days=1), now)  # a day: the map outlives outages
+    if history is not None:  # R7a: a fresh deploy that made an endpoint worse pages early
+        triaged, verdicts = guard(source, history, KNOWN_SERVICES, calls, triaged, now)
+        for v in verdicts:
+            print(f"  GUARD {v['service']} {v['version']}: {v['status']} ({v['detail']})")
     tracked = track(store, group_incidents(triaged, calls), now)
     pages = sum(t.decision == Decision.PAGE for t in triaged)
     print(
@@ -93,7 +104,8 @@ with open_stores(db_url) if db_url else nullcontext() as db:
     store = db.incidents if db else InMemoryIncidentStore()
     print(
         f"watching App Insights: window {args.window} min, every {args.every} s,"
-        f" incidents in {type(store).__name__}, investigate={args.investigate}"
+        f" incidents in {type(store).__name__}, investigate={args.investigate},"
+        f" deploy guard={'on' if history is not None else 'off'}"
     )
     try:
         while True:

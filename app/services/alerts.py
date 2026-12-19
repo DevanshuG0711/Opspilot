@@ -7,6 +7,7 @@ agents read it later through their tools, as data, never inside the alert they a
 
 import re
 
+from app.domain.code import VERSION
 from app.domain.incidents import IncidentRecord
 
 SAFE_ENDPOINT = re.compile(r"^[A-Z]{3,7} /[A-Za-z0-9_\-./{}]{0,100}$")  # e.g. "POST /orders"
@@ -42,13 +43,43 @@ def build_alert(
     entry = next((p.service for p in paging if p.service not in called), paging[0].service)
 
     watched = len(record.problems) - len(record.paging)
-    return {
+    summary = f"{entry}: users are getting server errors since {record.first_seen:%H:%M} UTC"
+    guarded = deploy_guard_lines(record, known_services)
+    if guarded:
+        summary += "; they started right after a deploy (deploy guard)"
+    alert = {
         "id": record.id,
         "service": entry,
         "severity": "high",
-        "summary": f"{entry}: users are getting server errors since {record.first_seen:%H:%M} UTC",
+        "summary": summary,
         "symptoms": symptoms(record, known_services),
         "services_involved": services,
         "note": f"{watched} more error signals (logs, exceptions) were seen on these services; "
         "read them with your tools.",
     }
+    if guarded:
+        alert["deploy_guard"] = guarded
+    return alert
+
+
+def deploy_guard_lines(record: IncidentRecord, known_services: set[str]) -> list[str]:
+    """R7a: one line per endpoint the deploy guard paged. Checked fields only: allowlisted
+    services, version pattern, endpoint pattern, numbers. A deploy note (DEPLOY_SUMMARY) is
+    free text and stays out: the agents read deploys with their tools, as data."""
+    lines = []
+    for t in record.paging:
+        d = t.deploy
+        if d is None or d.service not in known_services or d.endpoint_service not in known_services:
+            continue
+        if not VERSION.match(d.version):
+            continue
+        before = (
+            f" (before: {d.previous_version})" if VERSION.match(d.previous_version or "") else ""
+        )
+        endpoint = d.endpoint if SAFE_ENDPOINT.match(d.endpoint) else "an endpoint"
+        lines.append(
+            f"{d.service} {d.version}{before} deployed at {d.deployed_at:%H:%M} UTC; then"
+            f" {d.endpoint_service} {endpoint}: 5xx {d.before.server_errors} of {d.before.total}"
+            f" in the 15 min before -> {d.after.server_errors} of {d.after.total} after"
+        )
+    return lines

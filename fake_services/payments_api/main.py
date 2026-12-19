@@ -17,6 +17,10 @@ VERSION = os.getenv("SERVICE_VERSION", "v1.4.2")
 FAULT_MODE = os.getenv(
     "FAULT_MODE", "none"
 )  # none | slow | errors | disk_full | memory_leak | gateway_down
+# errors: every ERROR_EVERY-th charge fails (1 = all). R7a: a pool that is too small runs dry
+# only in bursts, so a bad deploy can fail a few percent of requests: below normal paging.
+ERROR_EVERY = max(1, int(os.getenv("ERROR_EVERY", "1")))
+_charges = 0
 # The local platform keeps disk usage in a file, so it survives restarts like a real disk.
 DISK_FILE = os.getenv("DISK_FILE", "")
 OOM_AT_PERCENT = 95
@@ -82,7 +86,9 @@ async def charge(request: Request):
         raise HTTPException(status_code=503, detail="card gateway unavailable")
     if FAULT_MODE == "slow":
         await asyncio.sleep(2.5)
-    if FAULT_MODE == "errors":
+    global _charges
+    _charges += 1
+    if FAULT_MODE == "errors" and _charges % ERROR_EVERY == 0:
         logger.log("ERROR", "database connection pool exhausted", error="db_pool_exhausted")
         raise HTTPException(status_code=500, detail="internal error")
     disk = disk_used_percent()
