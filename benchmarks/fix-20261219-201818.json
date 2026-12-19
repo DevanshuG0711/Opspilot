@@ -1,0 +1,835 @@
+{
+  "mode": "fix",
+  "runs": 3,
+  "summary": {
+    "reproduce_ok": "9/9",
+    "fix_ok": "9/9",
+    "gate_ok": "9/9",
+    "first_try_fix": "9/9",
+    "gate_blocks": 0,
+    "errors": 0
+  },
+  "per_scenario": {
+    "bad_deploy": {
+      "reproduce_ok": "3/3",
+      "fix_ok": "3/3"
+    },
+    "memory_leak": {
+      "reproduce_ok": "3/3",
+      "fix_ok": "3/3"
+    },
+    "orders_bad_client": {
+      "reproduce_ok": "3/3",
+      "fix_ok": "3/3"
+    }
+  },
+  "rows": [
+    {
+      "scenario": "bad_deploy",
+      "run": 1,
+      "report_from": "multi-code-20261218-105051.json",
+      "error": null,
+      "reproduce_ok": true,
+      "fix_ok": true,
+      "gate_ok": true,
+      "repro_accepted": true,
+      "repro_tries": 1,
+      "fix_accepted": true,
+      "fix_tries": 1,
+      "gate_blocks": 0,
+      "changed": "+1 -1",
+      "seconds": 47,
+      "repro": {
+        "service": "payments-api",
+        "version": "v1.4.2",
+        "previous": "v1.4.1",
+        "regression": true,
+        "accepted": true,
+        "test": "import pytest\n\nfrom app import config, db\n\n\ndef test_configured_pool_handles_the_previously_supported_concurrency():\n    pool = db.ConnectionPool(size=config.DB_POOL_SIZE, wait_s=0.01)\n    held = []\n    try:\n        for _ in range(20):\n            try:\n                held.append(pool.acquire())\n            except db.PoolExhausted:\n                break\n    finally:\n        for connection in held:\n            pool.release(connection)\n\n    assert len(held) == 20, \"the configured pool exhausted below prior capacity\"",
+        "attempts": [
+          {
+            "content": "import pytest\n\nfrom app import config, db\n\n\ndef test_configured_pool_handles_the_previously_supported_concurrency():\n    pool = db.ConnectionPool(size=config.DB_POOL_SIZE, wait_s=0.01)\n    held = []\n    try:\n        for _ in range(20):\n            try:\n                held.append(pool.acquire())\n            except db.PoolExhausted:\n                break\n    finally:\n        for connection in held:\n            pool.release(connection)\n\n    assert len(held) == 20, \"the configured pool exhausted below prior capacity\"",
+            "explanation": "The test checks that the configured database pool can hold the 20 connections supported before v1.4.2; the released default holds only five, so the assertion fails until capacity is restored for that workload.",
+            "rejected": null
+          }
+        ]
+      },
+      "fix": {
+        "service": "payments-api",
+        "version": "v1.4.2",
+        "accepted": true,
+        "explanation": "Release v1.4.2 lowered the default database pool from 20 connections to 5, below the concurrency previously supported, causing pool exhaustion. Restoring the default to 20 preserves the prior capacity while retaining the environment-variable override.",
+        "edits": [
+          {
+            "file": "app/config.py",
+            "old": "DB_POOL_SIZE = int(os.getenv(\"DB_POOL_SIZE\", \"5\"))",
+            "new": "DB_POOL_SIZE = int(os.getenv(\"DB_POOL_SIZE\", \"20\"))"
+          }
+        ],
+        "diff": [
+          "--- a/app/config.py",
+          "+++ b/app/config.py",
+          "@@ -3,7 +3,7 @@",
+          " import os",
+          " ",
+          " # Connections to the payments database. Each charge in progress holds one connection.",
+          "-DB_POOL_SIZE = int(os.getenv(\"DB_POOL_SIZE\", \"5\"))",
+          "+DB_POOL_SIZE = int(os.getenv(\"DB_POOL_SIZE\", \"20\"))",
+          " DB_POOL_WAIT_S = float(os.getenv(\"DB_POOL_WAIT_S\", \"0.05\"))",
+          " ",
+          " # External card gateway (run by our card processor, not by us)."
+        ],
+        "run": {
+          "status": "passed",
+          "passed": 18,
+          "failed": 0,
+          "errors": 0,
+          "failing": [],
+          "messages": {},
+          "output": "..................                                                       [100%]\n=============================== warnings summary ===============================\n../usr/local/lib/python3.12/site-packages/starlette/testclient.py:40\n  /usr/local/lib/python3.12/site-packages/starlette/testclient.py:40: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.\n    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n--------------------- generated xml file: /out/report.xml ----------------------\n18 passed, 1 warning in 0.50s\n"
+        },
+        "attempts": [
+          {
+            "explanation": "Release v1.4.2 lowered the default database pool from 20 connections to 5, below the concurrency previously supported, causing pool exhaustion. Restoring the default to 20 preserves the prior capacity while retaining the environment-variable override.",
+            "edits": [
+              {
+                "file": "app/config.py",
+                "old": "DB_POOL_SIZE = int(os.getenv(\"DB_POOL_SIZE\", \"5\"))",
+                "new": "DB_POOL_SIZE = int(os.getenv(\"DB_POOL_SIZE\", \"20\"))"
+              }
+            ],
+            "rejected": null
+          }
+        ]
+      }
+    },
+    {
+      "scenario": "bad_deploy",
+      "run": 2,
+      "report_from": "multi-code-20261218-105051.json",
+      "error": null,
+      "reproduce_ok": true,
+      "fix_ok": true,
+      "gate_ok": true,
+      "repro_accepted": true,
+      "repro_tries": 1,
+      "fix_accepted": true,
+      "fix_tries": 1,
+      "gate_blocks": 0,
+      "changed": "+1 -1",
+      "seconds": 47,
+      "repro": {
+        "service": "payments-api",
+        "version": "v1.4.2",
+        "previous": "v1.4.1",
+        "regression": true,
+        "accepted": true,
+        "test": "from app import config, db\n\n\ndef test_default_pool_handles_six_simultaneous_connections():\n    pool = db.ConnectionPool(size=config.DB_POOL_SIZE, wait_s=config.DB_POOL_WAIT_S)\n    connections = []\n    try:\n        for _ in range(6):\n            try:\n                connections.append(pool.acquire())\n            except db.PoolExhausted:\n                break\n        assert len(connections) >= 6\n    finally:\n        for connection in connections:\n            pool.release(connection)\n",
+        "attempts": [
+          {
+            "content": "from app import config, db\n\n\ndef test_default_pool_handles_six_simultaneous_connections():\n    pool = db.ConnectionPool(size=config.DB_POOL_SIZE, wait_s=config.DB_POOL_WAIT_S)\n    connections = []\n    try:\n        for _ in range(6):\n            try:\n                connections.append(pool.acquire())\n            except db.PoolExhausted:\n                break\n        assert len(connections) >= 6\n    finally:\n        for connection in connections:\n            pool.release(connection)\n",
+            "explanation": "The test holds six configured database connections at once, reproducing exhaustion with the released default pool of five while allowing any fix that supports this workload.",
+            "rejected": null
+          }
+        ]
+      },
+      "fix": {
+        "service": "payments-api",
+        "version": "v1.4.2",
+        "accepted": true,
+        "explanation": "In v1.4.2, the default database pool size was reduced from 20 to 5, so the reproducing test\u2019s six simultaneous connections exhaust the pool. Restoring the previous default preserves the supported environment-variable override and allows six connections by default.",
+        "edits": [
+          {
+            "file": "app/config.py",
+            "old": "DB_POOL_SIZE = int(os.getenv(\"DB_POOL_SIZE\", \"5\"))",
+            "new": "DB_POOL_SIZE = int(os.getenv(\"DB_POOL_SIZE\", \"20\"))"
+          }
+        ],
+        "diff": [
+          "--- a/app/config.py",
+          "+++ b/app/config.py",
+          "@@ -3,7 +3,7 @@",
+          " import os",
+          " ",
+          " # Connections to the payments database. Each charge in progress holds one connection.",
+          "-DB_POOL_SIZE = int(os.getenv(\"DB_POOL_SIZE\", \"5\"))",
+          "+DB_POOL_SIZE = int(os.getenv(\"DB_POOL_SIZE\", \"20\"))",
+          " DB_POOL_WAIT_S = float(os.getenv(\"DB_POOL_WAIT_S\", \"0.05\"))",
+          " ",
+          " # External card gateway (run by our card processor, not by us)."
+        ],
+        "run": {
+          "status": "passed",
+          "passed": 18,
+          "failed": 0,
+          "errors": 0,
+          "failing": [],
+          "messages": {},
+          "output": "..................                                                       [100%]\n=============================== warnings summary ===============================\n../usr/local/lib/python3.12/site-packages/starlette/testclient.py:40\n  /usr/local/lib/python3.12/site-packages/starlette/testclient.py:40: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.\n    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n--------------------- generated xml file: /out/report.xml ----------------------\n18 passed, 1 warning in 0.64s\n"
+        },
+        "attempts": [
+          {
+            "explanation": "In v1.4.2, the default database pool size was reduced from 20 to 5, so the reproducing test\u2019s six simultaneous connections exhaust the pool. Restoring the previous default preserves the supported environment-variable override and allows six connections by default.",
+            "edits": [
+              {
+                "file": "app/config.py",
+                "old": "DB_POOL_SIZE = int(os.getenv(\"DB_POOL_SIZE\", \"5\"))",
+                "new": "DB_POOL_SIZE = int(os.getenv(\"DB_POOL_SIZE\", \"20\"))"
+              }
+            ],
+            "rejected": null
+          }
+        ]
+      }
+    },
+    {
+      "scenario": "bad_deploy",
+      "run": 3,
+      "report_from": "multi-code-20261218-105051.json",
+      "error": null,
+      "reproduce_ok": true,
+      "fix_ok": true,
+      "gate_ok": true,
+      "repro_accepted": true,
+      "repro_tries": 2,
+      "fix_accepted": true,
+      "fix_tries": 1,
+      "gate_blocks": 0,
+      "changed": "+1 -1",
+      "seconds": 56,
+      "repro": {
+        "service": "payments-api",
+        "version": "v1.4.2",
+        "previous": "v1.4.1",
+        "regression": true,
+        "accepted": true,
+        "test": "import pytest\n\nfrom app import config, db\n\n\ndef test_default_pool_supports_six_parallel_charges():\n    pool = db.ConnectionPool(size=config.DB_POOL_SIZE, wait_s=config.DB_POOL_WAIT_S)\n    connections = []\n    try:\n        for _ in range(6):\n            try:\n                connections.append(pool.acquire())\n            except db.PoolExhausted:\n                break\n        assert len(connections) == 6, \"default pool exhausted under six parallel charges\"\n    finally:\n        for connection in connections:\n            pool.release(connection)\n",
+        "attempts": [
+          {
+            "content": "import pytest\n\nfrom app import db\n\n\ndef test_default_pool_handles_six_parallel_charges():\n    pool = db.ConnectionPool()\n    connections = []\n    try:\n        for _ in range(6):\n            try:\n                connections.append(pool.acquire())\n            except db.PoolExhausted:\n                break\n        assert len(connections) == 6, \"default pool exhausted under six parallel charges\"\n    finally:\n        for connection in connections:\n            pool.release(connection)\n",
+            "explanation": "The test checks that the default database pool can serve six simultaneous charges; v1.4.2 exhausts its five-connection pool, while an increased pool capacity passes.",
+            "rejected": "tests.test_opspilot_repro::test_default_pool_handles_six_parallel_charges fails with 'TypeError: ConnectionPool.__init__() missing 2 required positional arguments: 'size' and 'wait_s'', not an assertion: the test is broken"
+          },
+          {
+            "content": "import pytest\n\nfrom app import config, db\n\n\ndef test_default_pool_supports_six_parallel_charges():\n    pool = db.ConnectionPool(size=config.DB_POOL_SIZE, wait_s=config.DB_POOL_WAIT_S)\n    connections = []\n    try:\n        for _ in range(6):\n            try:\n                connections.append(pool.acquire())\n            except db.PoolExhausted:\n                break\n        assert len(connections) == 6, \"default pool exhausted under six parallel charges\"\n    finally:\n        for connection in connections:\n            pool.release(connection)\n",
+            "explanation": "The test acquires six connections from a pool configured with the service defaults and asserts all six are available concurrently; the released default pool has only five slots, so the assertion fails.",
+            "rejected": null
+          }
+        ]
+      },
+      "fix": {
+        "service": "payments-api",
+        "version": "v1.4.2",
+        "accepted": true,
+        "explanation": "In v1.4.2, the default database pool size was reduced from 20 to 5, so six parallel charges can exhaust the pool and fail. Restoring the previous default supports that concurrency while preserving the DB_POOL_SIZE environment override.",
+        "edits": [
+          {
+            "file": "app/config.py",
+            "old": "DB_POOL_SIZE = int(os.getenv(\"DB_POOL_SIZE\", \"5\"))",
+            "new": "DB_POOL_SIZE = int(os.getenv(\"DB_POOL_SIZE\", \"20\"))"
+          }
+        ],
+        "diff": [
+          "--- a/app/config.py",
+          "+++ b/app/config.py",
+          "@@ -3,7 +3,7 @@",
+          " import os",
+          " ",
+          " # Connections to the payments database. Each charge in progress holds one connection.",
+          "-DB_POOL_SIZE = int(os.getenv(\"DB_POOL_SIZE\", \"5\"))",
+          "+DB_POOL_SIZE = int(os.getenv(\"DB_POOL_SIZE\", \"20\"))",
+          " DB_POOL_WAIT_S = float(os.getenv(\"DB_POOL_WAIT_S\", \"0.05\"))",
+          " ",
+          " # External card gateway (run by our card processor, not by us)."
+        ],
+        "run": {
+          "status": "passed",
+          "passed": 18,
+          "failed": 0,
+          "errors": 0,
+          "failing": [],
+          "messages": {},
+          "output": "..................                                                       [100%]\n=============================== warnings summary ===============================\n../usr/local/lib/python3.12/site-packages/starlette/testclient.py:40\n  /usr/local/lib/python3.12/site-packages/starlette/testclient.py:40: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.\n    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n--------------------- generated xml file: /out/report.xml ----------------------\n18 passed, 1 warning in 0.65s\n"
+        },
+        "attempts": [
+          {
+            "explanation": "In v1.4.2, the default database pool size was reduced from 20 to 5, so six parallel charges can exhaust the pool and fail. Restoring the previous default supports that concurrency while preserving the DB_POOL_SIZE environment override.",
+            "edits": [
+              {
+                "file": "app/config.py",
+                "old": "DB_POOL_SIZE = int(os.getenv(\"DB_POOL_SIZE\", \"5\"))",
+                "new": "DB_POOL_SIZE = int(os.getenv(\"DB_POOL_SIZE\", \"20\"))"
+              }
+            ],
+            "rejected": null
+          }
+        ]
+      }
+    },
+    {
+      "scenario": "memory_leak",
+      "run": 1,
+      "report_from": "multi-code-20261217-122402.json",
+      "error": null,
+      "reproduce_ok": true,
+      "fix_ok": true,
+      "gate_ok": true,
+      "repro_accepted": true,
+      "repro_tries": 1,
+      "fix_accepted": true,
+      "fix_tries": 1,
+      "gate_blocks": 0,
+      "changed": "+3 -0",
+      "seconds": 108,
+      "repro": {
+        "service": "payments-api",
+        "version": "v1.4.2",
+        "previous": "v1.4.1",
+        "regression": false,
+        "accepted": true,
+        "test": "import gc\nimport tracemalloc\n\nfrom app import charges, db, gateway, receipts\n\n\ndef test_distinct_charges_do_not_keep_growing_memory(monkeypatch):\n    monkeypatch.setattr(db.pool, \"acquire\", lambda: object())\n    monkeypatch.setattr(db.pool, \"release\", lambda conn: None)\n    monkeypatch.setattr(gateway, \"authorize\", lambda amount, currency: \"auth\")\n    monkeypatch.setattr(receipts, \"write_receipt\", lambda charge_id, result: None)\n\n    def send_batch(start, count):\n        for i in range(start, start + count):\n            charges.handle_charge({\"amount\": 1}, f\"repro-memory-{i}\")\n\n    count = 100_000\n    tracemalloc.start()\n    try:\n        gc.collect()\n        baseline = tracemalloc.get_traced_memory()[0]\n        send_batch(0, count)\n        gc.collect()\n        after_first = tracemalloc.get_traced_memory()[0]\n        send_batch(count, count)\n        gc.collect()\n        after_second = tracemalloc.get_traced_memory()[0]\n\n        first_growth = after_first - baseline\n        second_growth = after_second - after_first\n        assert second_growth < first_growth * 0.25\n    finally:\n        tracemalloc.stop()\n",
+        "attempts": [
+          {
+            "content": "import gc\nimport tracemalloc\n\nfrom app import charges, db, gateway, receipts\n\n\ndef test_distinct_charges_do_not_keep_growing_memory(monkeypatch):\n    monkeypatch.setattr(db.pool, \"acquire\", lambda: object())\n    monkeypatch.setattr(db.pool, \"release\", lambda conn: None)\n    monkeypatch.setattr(gateway, \"authorize\", lambda amount, currency: \"auth\")\n    monkeypatch.setattr(receipts, \"write_receipt\", lambda charge_id, result: None)\n\n    def send_batch(start, count):\n        for i in range(start, start + count):\n            charges.handle_charge({\"amount\": 1}, f\"repro-memory-{i}\")\n\n    count = 100_000\n    tracemalloc.start()\n    try:\n        gc.collect()\n        baseline = tracemalloc.get_traced_memory()[0]\n        send_batch(0, count)\n        gc.collect()\n        after_first = tracemalloc.get_traced_memory()[0]\n        send_batch(count, count)\n        gc.collect()\n        after_second = tracemalloc.get_traced_memory()[0]\n\n        first_growth = after_first - baseline\n        second_growth = after_second - after_first\n        assert second_growth < first_growth * 0.25\n    finally:\n        tracemalloc.stop()\n",
+            "explanation": "The test sends 200,000 distinct charges with external work stubbed and compares memory retained across two equally large batches. The released code retains every result, so the second batch continues to grow traced memory instead of reaching a bounded plateau.",
+            "rejected": null
+          }
+        ]
+      },
+      "fix": {
+        "service": "payments-api",
+        "version": "v1.4.2",
+        "accepted": true,
+        "explanation": "The service kept every successful charge result in the process-wide `_processed` dictionary, so memory grew with each distinct idempotency key. The change caps that cache at 10,000 entries and evicts the oldest entry when the cap is exceeded, while preserving retries for keys still in the cache.",
+        "edits": [
+          {
+            "file": "app/charges.py",
+            "old": "# Charges already processed, by idempotency key: a client that retries the same\n# request gets the first result back instead of being charged twice.\n_processed: dict[str, dict] = {}\n",
+            "new": "# Charges already processed, by idempotency key: a client that retries the same\n# request gets the first result back instead of being charged twice.\n_processed: dict[str, dict] = {}\n_PROCESSED_LIMIT = 10_000\n"
+          },
+          {
+            "file": "app/charges.py",
+            "old": "    _processed[key] = result\n    return result\n",
+            "new": "    _processed[key] = result\n    if len(_processed) > _PROCESSED_LIMIT:\n        _processed.pop(next(iter(_processed)))\n    return result\n"
+          }
+        ],
+        "diff": [
+          "--- a/app/charges.py",
+          "+++ b/app/charges.py",
+          "@@ -11,6 +11,7 @@",
+          " # Charges already processed, by idempotency key: a client that retries the same",
+          " # request gets the first result back instead of being charged twice.",
+          " _processed: dict[str, dict] = {}",
+          "+_PROCESSED_LIMIT = 10_000",
+          " ",
+          " ",
+          " class InvalidRequest(Exception):",
+          "@@ -49,4 +50,6 @@",
+          "     finally:",
+          "         db.pool.release(conn)",
+          "     _processed[key] = result",
+          "+    if len(_processed) > _PROCESSED_LIMIT:",
+          "+        _processed.pop(next(iter(_processed)))",
+          "     return result"
+        ],
+        "run": {
+          "status": "passed",
+          "passed": 18,
+          "failed": 0,
+          "errors": 0,
+          "failing": [],
+          "messages": {},
+          "output": "..................                                                       [100%]\n=============================== warnings summary ===============================\n../usr/local/lib/python3.12/site-packages/starlette/testclient.py:40\n  /usr/local/lib/python3.12/site-packages/starlette/testclient.py:40: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.\n    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n--------------------- generated xml file: /out/report.xml ----------------------\n18 passed, 1 warning in 14.66s\n"
+        },
+        "attempts": [
+          {
+            "explanation": "The service kept every successful charge result in the process-wide `_processed` dictionary, so memory grew with each distinct idempotency key. The change caps that cache at 10,000 entries and evicts the oldest entry when the cap is exceeded, while preserving retries for keys still in the cache.",
+            "edits": [
+              {
+                "file": "app/charges.py",
+                "old": "# Charges already processed, by idempotency key: a client that retries the same\n# request gets the first result back instead of being charged twice.\n_processed: dict[str, dict] = {}\n",
+                "new": "# Charges already processed, by idempotency key: a client that retries the same\n# request gets the first result back instead of being charged twice.\n_processed: dict[str, dict] = {}\n_PROCESSED_LIMIT = 10_000\n"
+              },
+              {
+                "file": "app/charges.py",
+                "old": "    _processed[key] = result\n    return result\n",
+                "new": "    _processed[key] = result\n    if len(_processed) > _PROCESSED_LIMIT:\n        _processed.pop(next(iter(_processed)))\n    return result\n"
+              }
+            ],
+            "rejected": null
+          }
+        ]
+      }
+    },
+    {
+      "scenario": "memory_leak",
+      "run": 2,
+      "report_from": "multi-code-20261217-122402.json",
+      "error": null,
+      "reproduce_ok": true,
+      "fix_ok": true,
+      "gate_ok": true,
+      "repro_accepted": true,
+      "repro_tries": 1,
+      "fix_accepted": true,
+      "fix_tries": 1,
+      "gate_blocks": 0,
+      "changed": "+3 -0",
+      "seconds": 186,
+      "repro": {
+        "service": "payments-api",
+        "version": "v1.4.2",
+        "previous": "v1.4.1",
+        "regression": false,
+        "accepted": true,
+        "test": "import gc\nimport tracemalloc\n\nfrom app import charges\n\n\ndef test_distinct_charges_do_not_keep_growing_memory(monkeypatch):\n    class Pool:\n        def acquire(self):\n            return object()\n\n        def release(self, conn):\n            pass\n\n    monkeypatch.setattr(charges.db, \"pool\", Pool())\n    monkeypatch.setattr(charges.gateway, \"authorize\", lambda amount, currency: \"auth\")\n    monkeypatch.setattr(charges.receipts, \"write_receipt\", lambda charge_id, result: None)\n\n    tracemalloc.start()\n    try:\n        baseline, _ = tracemalloc.get_traced_memory()\n        for i in range(100_000):\n            charges.handle_charge({\"amount\": 1}, f\"memory-repro-{i}\")\n        gc.collect()\n        after_first, _ = tracemalloc.get_traced_memory()\n\n        for i in range(100_000, 200_000):\n            charges.handle_charge({\"amount\": 1}, f\"memory-repro-{i}\")\n        gc.collect()\n        after_second, _ = tracemalloc.get_traced_memory()\n    finally:\n        tracemalloc.stop()\n\n    first_batch_growth = after_first - baseline\n    second_batch_growth = after_second - after_first\n    assert first_batch_growth > 0\n    assert second_batch_growth < first_batch_growth * 0.5\n",
+        "attempts": [
+          {
+            "content": "import gc\nimport tracemalloc\n\nfrom app import charges\n\n\ndef test_distinct_charges_do_not_keep_growing_memory(monkeypatch):\n    class Pool:\n        def acquire(self):\n            return object()\n\n        def release(self, conn):\n            pass\n\n    monkeypatch.setattr(charges.db, \"pool\", Pool())\n    monkeypatch.setattr(charges.gateway, \"authorize\", lambda amount, currency: \"auth\")\n    monkeypatch.setattr(charges.receipts, \"write_receipt\", lambda charge_id, result: None)\n\n    tracemalloc.start()\n    try:\n        baseline, _ = tracemalloc.get_traced_memory()\n        for i in range(100_000):\n            charges.handle_charge({\"amount\": 1}, f\"memory-repro-{i}\")\n        gc.collect()\n        after_first, _ = tracemalloc.get_traced_memory()\n\n        for i in range(100_000, 200_000):\n            charges.handle_charge({\"amount\": 1}, f\"memory-repro-{i}\")\n        gc.collect()\n        after_second, _ = tracemalloc.get_traced_memory()\n    finally:\n        tracemalloc.stop()\n\n    first_batch_growth = after_first - baseline\n    second_batch_growth = after_second - after_first\n    assert first_batch_growth > 0\n    assert second_batch_growth < first_batch_growth * 0.5\n",
+            "explanation": "The test submits 200,000 distinct charges with external work stubbed out and compares retained traced memory after each 100,000-charge batch. The released code retains each result, so the second batch adds roughly as much memory as the first; bounded retention should make that growth substantially smaller.",
+            "rejected": null
+          }
+        ]
+      },
+      "fix": {
+        "service": "payments-api",
+        "version": "v1.4.2",
+        "accepted": true,
+        "explanation": "`handle_charge` stores every idempotency key and result in the process-wide `_processed` dictionary, so memory grows as distinct charges accumulate. Bound the cache by evicting its oldest entry after inserting a result; recent retries still receive the cached result while the dictionary cannot grow without limit.",
+        "edits": [
+          {
+            "file": "app/charges.py",
+            "old": "_processed: dict[str, dict] = {}\n",
+            "new": "_processed: dict[str, dict] = {}\n_MAX_PROCESSED = 10_000\n"
+          },
+          {
+            "file": "app/charges.py",
+            "old": "    _processed[key] = result\n    return result\n",
+            "new": "    _processed[key] = result\n    if len(_processed) > _MAX_PROCESSED:\n        _processed.pop(next(iter(_processed)))\n    return result\n"
+          }
+        ],
+        "diff": [
+          "--- a/app/charges.py",
+          "+++ b/app/charges.py",
+          "@@ -11,6 +11,7 @@",
+          " # Charges already processed, by idempotency key: a client that retries the same",
+          " # request gets the first result back instead of being charged twice.",
+          " _processed: dict[str, dict] = {}",
+          "+_MAX_PROCESSED = 10_000",
+          " ",
+          " ",
+          " class InvalidRequest(Exception):",
+          "@@ -49,4 +50,6 @@",
+          "     finally:",
+          "         db.pool.release(conn)",
+          "     _processed[key] = result",
+          "+    if len(_processed) > _MAX_PROCESSED:",
+          "+        _processed.pop(next(iter(_processed)))",
+          "     return result"
+        ],
+        "run": {
+          "status": "passed",
+          "passed": 18,
+          "failed": 0,
+          "errors": 0,
+          "failing": [],
+          "messages": {},
+          "output": "..................                                                       [100%]\n=============================== warnings summary ===============================\n../usr/local/lib/python3.12/site-packages/starlette/testclient.py:40\n  /usr/local/lib/python3.12/site-packages/starlette/testclient.py:40: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.\n    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n--------------------- generated xml file: /out/report.xml ----------------------\n18 passed, 1 warning in 13.30s\n"
+        },
+        "attempts": [
+          {
+            "explanation": "`handle_charge` stores every idempotency key and result in the process-wide `_processed` dictionary, so memory grows as distinct charges accumulate. Bound the cache by evicting its oldest entry after inserting a result; recent retries still receive the cached result while the dictionary cannot grow without limit.",
+            "edits": [
+              {
+                "file": "app/charges.py",
+                "old": "_processed: dict[str, dict] = {}\n",
+                "new": "_processed: dict[str, dict] = {}\n_MAX_PROCESSED = 10_000\n"
+              },
+              {
+                "file": "app/charges.py",
+                "old": "    _processed[key] = result\n    return result\n",
+                "new": "    _processed[key] = result\n    if len(_processed) > _MAX_PROCESSED:\n        _processed.pop(next(iter(_processed)))\n    return result\n"
+              }
+            ],
+            "rejected": null
+          }
+        ]
+      }
+    },
+    {
+      "scenario": "memory_leak",
+      "run": 3,
+      "report_from": "multi-code-20261217-122402.json",
+      "error": null,
+      "reproduce_ok": true,
+      "fix_ok": true,
+      "gate_ok": true,
+      "repro_accepted": true,
+      "repro_tries": 1,
+      "fix_accepted": true,
+      "fix_tries": 1,
+      "gate_blocks": 0,
+      "changed": "+3 -0",
+      "seconds": 96,
+      "repro": {
+        "service": "payments-api",
+        "version": "v1.4.2",
+        "previous": "v1.4.1",
+        "regression": false,
+        "accepted": true,
+        "test": "import gc\nimport tracemalloc\n\nfrom app import charges, gateway, receipts\n\n\ndef test_distinct_charges_do_not_make_retained_memory_grow_without_bound(monkeypatch):\n    class Pool:\n        def acquire(self):\n            return object()\n\n        def release(self, conn):\n            pass\n\n    monkeypatch.setattr(charges.db, \"pool\", Pool())\n    monkeypatch.setattr(gateway, \"authorize\", lambda amount, currency: \"auth\")\n    monkeypatch.setattr(receipts, \"write_receipt\", lambda charge_id, result: None)\n\n    tracemalloc.start()\n    try:\n        gc.collect()\n        baseline = tracemalloc.get_traced_memory()[0]\n        for i in range(20_000):\n            charges.handle_charge({\"amount\": 1}, f\"memory-repro-{i}\")\n        gc.collect()\n        early = tracemalloc.get_traced_memory()[0] - baseline\n\n        for i in range(20_000, 100_000):\n            charges.handle_charge({\"amount\": 1}, f\"memory-repro-{i}\")\n        gc.collect()\n        total = tracemalloc.get_traced_memory()[0] - baseline\n\n        assert total < early * 3\n    finally:\n        tracemalloc.stop()\n",
+        "attempts": [
+          {
+            "content": "import gc\nimport tracemalloc\n\nfrom app import charges, gateway, receipts\n\n\ndef test_distinct_charges_do_not_make_retained_memory_grow_without_bound(monkeypatch):\n    class Pool:\n        def acquire(self):\n            return object()\n\n        def release(self, conn):\n            pass\n\n    monkeypatch.setattr(charges.db, \"pool\", Pool())\n    monkeypatch.setattr(gateway, \"authorize\", lambda amount, currency: \"auth\")\n    monkeypatch.setattr(receipts, \"write_receipt\", lambda charge_id, result: None)\n\n    tracemalloc.start()\n    try:\n        gc.collect()\n        baseline = tracemalloc.get_traced_memory()[0]\n        for i in range(20_000):\n            charges.handle_charge({\"amount\": 1}, f\"memory-repro-{i}\")\n        gc.collect()\n        early = tracemalloc.get_traced_memory()[0] - baseline\n\n        for i in range(20_000, 100_000):\n            charges.handle_charge({\"amount\": 1}, f\"memory-repro-{i}\")\n        gc.collect()\n        total = tracemalloc.get_traced_memory()[0] - baseline\n\n        assert total < early * 3\n    finally:\n        tracemalloc.stop()\n",
+            "explanation": "The test sends 100,000 distinct charges with external work stubbed and measures retained Python memory; the released implementation grows roughly in proportion to requests, so the assertion fails, while bounded retention stops that growth.",
+            "rejected": null
+          }
+        ]
+      },
+      "fix": {
+        "service": "payments-api",
+        "version": "v1.4.2",
+        "accepted": true,
+        "explanation": "The idempotency-result dictionary grows indefinitely because every distinct charge key is retained. Keep the cache bounded by evicting its oldest entry before adding a new result once it reaches 10,000 entries; retained keys still return their original result.",
+        "edits": [
+          {
+            "file": "app/charges.py",
+            "old": "_processed: dict[str, dict] = {}\n",
+            "new": "_processed: dict[str, dict] = {}\n_MAX_PROCESSED = 10_000\n"
+          },
+          {
+            "file": "app/charges.py",
+            "old": "    _processed[key] = result\n    return result\n",
+            "new": "    if len(_processed) >= _MAX_PROCESSED:\n        del _processed[next(iter(_processed))]\n    _processed[key] = result\n    return result\n"
+          }
+        ],
+        "diff": [
+          "--- a/app/charges.py",
+          "+++ b/app/charges.py",
+          "@@ -11,6 +11,7 @@",
+          " # Charges already processed, by idempotency key: a client that retries the same",
+          " # request gets the first result back instead of being charged twice.",
+          " _processed: dict[str, dict] = {}",
+          "+_MAX_PROCESSED = 10_000",
+          " ",
+          " ",
+          " class InvalidRequest(Exception):",
+          "@@ -48,5 +49,7 @@",
+          "         receipts.write_receipt(charge_id, result)",
+          "     finally:",
+          "         db.pool.release(conn)",
+          "+    if len(_processed) >= _MAX_PROCESSED:",
+          "+        del _processed[next(iter(_processed))]",
+          "     _processed[key] = result",
+          "     return result"
+        ],
+        "run": {
+          "status": "passed",
+          "passed": 18,
+          "failed": 0,
+          "errors": 0,
+          "failing": [],
+          "messages": {},
+          "output": "..................                                                       [100%]\n=============================== warnings summary ===============================\n../usr/local/lib/python3.12/site-packages/starlette/testclient.py:40\n  /usr/local/lib/python3.12/site-packages/starlette/testclient.py:40: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.\n    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n--------------------- generated xml file: /out/report.xml ----------------------\n18 passed, 1 warning in 9.63s\n"
+        },
+        "attempts": [
+          {
+            "explanation": "The idempotency-result dictionary grows indefinitely because every distinct charge key is retained. Keep the cache bounded by evicting its oldest entry before adding a new result once it reaches 10,000 entries; retained keys still return their original result.",
+            "edits": [
+              {
+                "file": "app/charges.py",
+                "old": "_processed: dict[str, dict] = {}\n",
+                "new": "_processed: dict[str, dict] = {}\n_MAX_PROCESSED = 10_000\n"
+              },
+              {
+                "file": "app/charges.py",
+                "old": "    _processed[key] = result\n    return result\n",
+                "new": "    if len(_processed) >= _MAX_PROCESSED:\n        del _processed[next(iter(_processed))]\n    _processed[key] = result\n    return result\n"
+              }
+            ],
+            "rejected": null
+          }
+        ]
+      }
+    },
+    {
+      "scenario": "orders_bad_client",
+      "run": 1,
+      "report_from": "multi-code-20261217-122402.json",
+      "error": null,
+      "reproduce_ok": true,
+      "fix_ok": true,
+      "gate_ok": true,
+      "repro_accepted": true,
+      "repro_tries": 1,
+      "fix_accepted": true,
+      "fix_tries": 1,
+      "gate_blocks": 0,
+      "changed": "+1 -1",
+      "seconds": 46,
+      "repro": {
+        "service": "orders-api",
+        "version": "v2.4.0",
+        "previous": "v2.3.0",
+        "regression": true,
+        "accepted": true,
+        "test": "import httpx\n\nfrom app import payments_client\n\n\ndef test_charge_uses_the_field_accepted_by_payments_api(monkeypatch):\n    def payments_api(url, json, headers, timeout):\n        request = httpx.Request(\"POST\", url)\n        if set(json) != {\"amount\"}:\n            return httpx.Response(\n                400,\n                json={\"error\": \"invalid_request\", \"message\": \"unknown field\"},\n                request=request,\n            )\n        return httpx.Response(200, json={\"charge_id\": \"ch-1\"}, request=request)\n\n    monkeypatch.setattr(httpx, \"post\", payments_api)\n    result = None\n    try:\n        result = payments_client.charge(20.0, idempotency_key=\"ord-1\")\n    except httpx.HTTPStatusError:\n        pass\n\n    assert result == {\"charge_id\": \"ch-1\"}\n",
+        "attempts": [
+          {
+            "content": "import httpx\n\nfrom app import payments_client\n\n\ndef test_charge_uses_the_field_accepted_by_payments_api(monkeypatch):\n    def payments_api(url, json, headers, timeout):\n        request = httpx.Request(\"POST\", url)\n        if set(json) != {\"amount\"}:\n            return httpx.Response(\n                400,\n                json={\"error\": \"invalid_request\", \"message\": \"unknown field\"},\n                request=request,\n            )\n        return httpx.Response(200, json={\"charge_id\": \"ch-1\"}, request=request)\n\n    monkeypatch.setattr(httpx, \"post\", payments_api)\n    result = None\n    try:\n        result = payments_client.charge(20.0, idempotency_key=\"ord-1\")\n    except httpx.HTTPStatusError:\n        pass\n\n    assert result == {\"charge_id\": \"ch-1\"}\n",
+            "explanation": "The fake payments API accepts the documented `amount` field and rejects `amount_cents`; the test checks that charging succeeds, which fails on the released client.",
+            "rejected": null
+          }
+        ]
+      },
+      "fix": {
+        "service": "orders-api",
+        "version": "v2.4.0",
+        "accepted": true,
+        "explanation": "The v2.4.0 deploy changed the charge payload to `amount_cents`, but payments-api still accepts `amount`, so its 400 response becomes an order failure. Restore the accepted `amount` field while preserving the existing request and error handling.",
+        "edits": [
+          {
+            "file": "app/payments_client.py",
+            "old": "        json={\"amount_cents\": round(amount * 100)},",
+            "new": "        json={\"amount\": amount},"
+          }
+        ],
+        "diff": [
+          "--- a/app/payments_client.py",
+          "+++ b/app/payments_client.py",
+          "@@ -10,7 +10,7 @@",
+          " def charge(amount: float, idempotency_key: str) -> dict:",
+          "     resp = httpx.post(",
+          "         f\"{config.PAYMENTS_URL}/charge\",",
+          "-        json={\"amount_cents\": round(amount * 100)},",
+          "+        json={\"amount\": amount},",
+          "         headers={\"Idempotency-Key\": idempotency_key},",
+          "         timeout=config.PAYMENTS_TIMEOUT_S,",
+          "     )"
+        ],
+        "run": {
+          "status": "passed",
+          "passed": 12,
+          "failed": 0,
+          "errors": 0,
+          "failing": [],
+          "messages": {},
+          "output": "............                                                             [100%]\n=============================== warnings summary ===============================\n../usr/local/lib/python3.12/site-packages/starlette/testclient.py:40\n  /usr/local/lib/python3.12/site-packages/starlette/testclient.py:40: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.\n    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n--------------------- generated xml file: /out/report.xml ----------------------\n12 passed, 1 warning in 0.71s\n"
+        },
+        "attempts": [
+          {
+            "explanation": "The v2.4.0 deploy changed the charge payload to `amount_cents`, but payments-api still accepts `amount`, so its 400 response becomes an order failure. Restore the accepted `amount` field while preserving the existing request and error handling.",
+            "edits": [
+              {
+                "file": "app/payments_client.py",
+                "old": "        json={\"amount_cents\": round(amount * 100)},",
+                "new": "        json={\"amount\": amount},"
+              }
+            ],
+            "rejected": null
+          }
+        ]
+      }
+    },
+    {
+      "scenario": "orders_bad_client",
+      "run": 2,
+      "report_from": "multi-code-20261217-122402.json",
+      "error": null,
+      "reproduce_ok": true,
+      "fix_ok": true,
+      "gate_ok": true,
+      "repro_accepted": true,
+      "repro_tries": 1,
+      "fix_accepted": true,
+      "fix_tries": 1,
+      "gate_blocks": 0,
+      "changed": "+3 -3",
+      "seconds": 54,
+      "repro": {
+        "service": "orders-api",
+        "version": "v2.4.0",
+        "previous": "v2.3.0",
+        "regression": true,
+        "accepted": true,
+        "test": "import httpx\n\nfrom app import payments_client\n\n\ndef test_charge_sends_the_amount_field_expected_by_payments_api(monkeypatch):\n    sent = {}\n\n    def fake_post(url, json, headers, timeout):\n        sent.update(json)\n        request = httpx.Request(\"POST\", url)\n        return httpx.Response(200, json={\"charge_id\": \"ch-1\"}, request=request)\n\n    monkeypatch.setattr(httpx, \"post\", fake_post)\n\n    payments_client.charge(20.0, idempotency_key=\"ord-1\")\n\n    assert sent == {\"amount\": 20.0}\n",
+        "attempts": [
+          {
+            "content": "import httpx\n\nfrom app import payments_client\n\n\ndef test_charge_sends_the_amount_field_expected_by_payments_api(monkeypatch):\n    sent = {}\n\n    def fake_post(url, json, headers, timeout):\n        sent.update(json)\n        request = httpx.Request(\"POST\", url)\n        return httpx.Response(200, json={\"charge_id\": \"ch-1\"}, request=request)\n\n    monkeypatch.setattr(httpx, \"post\", fake_post)\n\n    payments_client.charge(20.0, idempotency_key=\"ord-1\")\n\n    assert sent == {\"amount\": 20.0}\n",
+            "explanation": "The test captures the charge request and checks that it uses the `amount` field accepted by the payments API; v2.4.0 sends `amount_cents`, so the assertion fails.",
+            "rejected": null
+          }
+        ]
+      },
+      "fix": {
+        "service": "orders-api",
+        "version": "v2.4.0",
+        "accepted": true,
+        "explanation": "v2.4.0 changed the charge payload to `amount_cents`, but payments-api still expects `amount`, so the request is rejected and surfaces as a 502. Restore the previous payload field and align the client version and description with the compatible client contract.",
+        "edits": [
+          {
+            "file": "app/payments_client.py",
+            "old": "\"\"\"Client for payments-api (payments-client 3.0: amounts in cents).\"\"\"\n\nimport httpx\n\nfrom app import config\n\nCLIENT_VERSION = \"3.0\"",
+            "new": "\"\"\"Client for payments-api.\"\"\"\n\nimport httpx\n\nfrom app import config\n\nCLIENT_VERSION = \"2.6\""
+          },
+          {
+            "file": "app/payments_client.py",
+            "old": "        json={\"amount_cents\": round(amount * 100)},",
+            "new": "        json={\"amount\": amount},"
+          }
+        ],
+        "diff": [
+          "--- a/app/payments_client.py",
+          "+++ b/app/payments_client.py",
+          "@@ -1,16 +1,16 @@",
+          "-\"\"\"Client for payments-api (payments-client 3.0: amounts in cents).\"\"\"",
+          "+\"\"\"Client for payments-api.\"\"\"",
+          " ",
+          " import httpx",
+          " ",
+          " from app import config",
+          " ",
+          "-CLIENT_VERSION = \"3.0\"",
+          "+CLIENT_VERSION = \"2.6\"",
+          " ",
+          " ",
+          " def charge(amount: float, idempotency_key: str) -> dict:",
+          "     resp = httpx.post(",
+          "         f\"{config.PAYMENTS_URL}/charge\",",
+          "-        json={\"amount_cents\": round(amount * 100)},",
+          "+        json={\"amount\": amount},",
+          "         headers={\"Idempotency-Key\": idempotency_key},",
+          "         timeout=config.PAYMENTS_TIMEOUT_S,",
+          "     )"
+        ],
+        "run": {
+          "status": "passed",
+          "passed": 12,
+          "failed": 0,
+          "errors": 0,
+          "failing": [],
+          "messages": {},
+          "output": "............                                                             [100%]\n=============================== warnings summary ===============================\n../usr/local/lib/python3.12/site-packages/starlette/testclient.py:40\n  /usr/local/lib/python3.12/site-packages/starlette/testclient.py:40: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.\n    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n--------------------- generated xml file: /out/report.xml ----------------------\n12 passed, 1 warning in 0.71s\n"
+        },
+        "attempts": [
+          {
+            "explanation": "v2.4.0 changed the charge payload to `amount_cents`, but payments-api still expects `amount`, so the request is rejected and surfaces as a 502. Restore the previous payload field and align the client version and description with the compatible client contract.",
+            "edits": [
+              {
+                "file": "app/payments_client.py",
+                "old": "\"\"\"Client for payments-api (payments-client 3.0: amounts in cents).\"\"\"\n\nimport httpx\n\nfrom app import config\n\nCLIENT_VERSION = \"3.0\"",
+                "new": "\"\"\"Client for payments-api.\"\"\"\n\nimport httpx\n\nfrom app import config\n\nCLIENT_VERSION = \"2.6\""
+              },
+              {
+                "file": "app/payments_client.py",
+                "old": "        json={\"amount_cents\": round(amount * 100)},",
+                "new": "        json={\"amount\": amount},"
+              }
+            ],
+            "rejected": null
+          }
+        ]
+      }
+    },
+    {
+      "scenario": "orders_bad_client",
+      "run": 3,
+      "report_from": "multi-code-20261217-122402.json",
+      "error": null,
+      "reproduce_ok": true,
+      "fix_ok": true,
+      "gate_ok": true,
+      "repro_accepted": true,
+      "repro_tries": 1,
+      "fix_accepted": true,
+      "fix_tries": 1,
+      "gate_blocks": 0,
+      "changed": "+3 -3",
+      "seconds": 53,
+      "repro": {
+        "service": "orders-api",
+        "version": "v2.4.0",
+        "previous": "v2.3.0",
+        "regression": true,
+        "accepted": true,
+        "test": "import httpx\n\nfrom app import payments_client\n\n\ndef test_charge_sends_amount_in_the_payments_api_request(monkeypatch):\n    sent = []\n\n    def post(url, json, headers, timeout):\n        sent.append(json)\n        request = httpx.Request(\"POST\", url)\n        return httpx.Response(200, json={\"charge_id\": \"ch-1\"}, request=request)\n\n    monkeypatch.setattr(httpx, \"post\", post)\n\n    payments_client.charge(12.34, idempotency_key=\"ord-1\")\n\n    assert sent == [{\"amount\": 12.34}]\n",
+        "attempts": [
+          {
+            "content": "import httpx\n\nfrom app import payments_client\n\n\ndef test_charge_sends_amount_in_the_payments_api_request(monkeypatch):\n    sent = []\n\n    def post(url, json, headers, timeout):\n        sent.append(json)\n        request = httpx.Request(\"POST\", url)\n        return httpx.Response(200, json={\"charge_id\": \"ch-1\"}, request=request)\n\n    monkeypatch.setattr(httpx, \"post\", post)\n\n    payments_client.charge(12.34, idempotency_key=\"ord-1\")\n\n    assert sent == [{\"amount\": 12.34}]\n",
+            "explanation": "The test captures the outgoing charge request and checks it uses the payment API\u2019s expected `amount` field; it fails because v2.4.0 sends `amount_cents`.",
+            "rejected": null
+          }
+        ]
+      },
+      "fix": {
+        "service": "orders-api",
+        "version": "v2.4.0",
+        "accepted": true,
+        "explanation": "The v2.4.0 upgrade changed the charge payload to `amount_cents`, but the payments API still expects `amount`, so it rejects the request. Restore the v2.3.0 field and client version to keep the request compatible.",
+        "edits": [
+          {
+            "file": "app/payments_client.py",
+            "old": "\"\"\"Client for payments-api (payments-client 3.0: amounts in cents).\"\"\"\n\nimport httpx\n\nfrom app import config\n\nCLIENT_VERSION = \"3.0\"",
+            "new": "\"\"\"Client for payments-api.\"\"\"\n\nimport httpx\n\nfrom app import config\n\nCLIENT_VERSION = \"2.6\""
+          },
+          {
+            "file": "app/payments_client.py",
+            "old": "        json={\"amount_cents\": round(amount * 100)},",
+            "new": "        json={\"amount\": amount},"
+          }
+        ],
+        "diff": [
+          "--- a/app/payments_client.py",
+          "+++ b/app/payments_client.py",
+          "@@ -1,16 +1,16 @@",
+          "-\"\"\"Client for payments-api (payments-client 3.0: amounts in cents).\"\"\"",
+          "+\"\"\"Client for payments-api.\"\"\"",
+          " ",
+          " import httpx",
+          " ",
+          " from app import config",
+          " ",
+          "-CLIENT_VERSION = \"3.0\"",
+          "+CLIENT_VERSION = \"2.6\"",
+          " ",
+          " ",
+          " def charge(amount: float, idempotency_key: str) -> dict:",
+          "     resp = httpx.post(",
+          "         f\"{config.PAYMENTS_URL}/charge\",",
+          "-        json={\"amount_cents\": round(amount * 100)},",
+          "+        json={\"amount\": amount},",
+          "         headers={\"Idempotency-Key\": idempotency_key},",
+          "         timeout=config.PAYMENTS_TIMEOUT_S,",
+          "     )"
+        ],
+        "run": {
+          "status": "passed",
+          "passed": 12,
+          "failed": 0,
+          "errors": 0,
+          "failing": [],
+          "messages": {},
+          "output": "............                                                             [100%]\n=============================== warnings summary ===============================\n../usr/local/lib/python3.12/site-packages/starlette/testclient.py:40\n  /usr/local/lib/python3.12/site-packages/starlette/testclient.py:40: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.\n    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n--------------------- generated xml file: /out/report.xml ----------------------\n12 passed, 1 warning in 0.68s\n"
+        },
+        "attempts": [
+          {
+            "explanation": "The v2.4.0 upgrade changed the charge payload to `amount_cents`, but the payments API still expects `amount`, so it rejects the request. Restore the v2.3.0 field and client version to keep the request compatible.",
+            "edits": [
+              {
+                "file": "app/payments_client.py",
+                "old": "\"\"\"Client for payments-api (payments-client 3.0: amounts in cents).\"\"\"\n\nimport httpx\n\nfrom app import config\n\nCLIENT_VERSION = \"3.0\"",
+                "new": "\"\"\"Client for payments-api.\"\"\"\n\nimport httpx\n\nfrom app import config\n\nCLIENT_VERSION = \"2.6\""
+              },
+              {
+                "file": "app/payments_client.py",
+                "old": "        json={\"amount_cents\": round(amount * 100)},",
+                "new": "        json={\"amount\": amount},"
+              }
+            ],
+            "rejected": null
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -121,8 +121,13 @@ def row_text(r: dict) -> str:
     return f"{head}  {tail} {r['mentioned_red_herring']!s:7} {proposed:20} {gate}{marks}"
 
 
-settings = get_settings()
 mode = sys.argv[1] if len(sys.argv) > 1 else "baseline"
+if mode == "fix":  # R6g: the code-fix track has its own runner and grades
+    import runpy
+
+    runpy.run_path(str(Path(__file__).with_name("run_fix_benchmark.py")), run_name="__main__")
+    sys.exit(0)
+settings = get_settings()
 # optional: run only these scenarios, e.g. `critic memory_leak`
 only = {a for a in sys.argv[2:] if not a.startswith("--")}
 if mode == "agent":

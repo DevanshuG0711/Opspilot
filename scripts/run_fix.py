@@ -20,9 +20,9 @@ from app.adapters.llm.factory import build_chat_model
 from app.adapters.sandbox.docker import DockerSandbox, docker_available
 from app.adapters.telemetry.local import KNOWN_SERVICES, LocalTelemetry
 from app.agents.fixer import make_fixer
-from app.agents.reproduce import REPRO_PATH, make_reproducer, release
+from app.agents.reproduce import REPRO_PATH, make_reproducer
 from app.core.config import get_settings
-from app.domain.fixes import Edit, SuiteStatus, apply_edits
+from app.evals.fix_grading import grade_fix, grade_repro, load_spec, saved_code_report
 
 parser = argparse.ArgumentParser()
 parser.add_argument("scenario")
@@ -30,19 +30,12 @@ parser.add_argument("--report", help="a saved benchmark file with code reports")
 args = parser.parse_args()
 
 
-def saved_report(scenario: str, path: str | None) -> tuple[dict, str]:
-    files = [Path(path)] if path else sorted(Path("benchmarks").glob("*-code-*.json"))[::-1]
-    for file in files:
-        for row in json.loads(file.read_text(encoding="utf-8"))["rows"]:
-            report = row.get("report") or {}
-            if row["scenario"] == scenario and report.get("code_locations"):
-                return report, file.name
-    sys.exit(f"no saved code report for {scenario}: run run_benchmark.py multi --code first")
-
-
 if not docker_available():
     sys.exit("Docker is not running: start Docker Desktop")
-report, source = saved_report(args.scenario, args.report)
+found = saved_code_report(args.scenario, args.report)
+if found is None:
+    sys.exit(f"no saved code report for {args.scenario}: run run_benchmark.py multi --code")
+report, source = found
 print(f"report from {source}: {report['cause_class']}, locations", [
     f"{c['service']} {c['file']}:{c['line']}" for c in report["code_locations"]
 ])  # fmt: skip
@@ -60,22 +53,11 @@ for n, attempt in enumerate(result.attempts, start=1):
 if result.accepted:
     print(f"\n--- {REPRO_PATH} ---\n{result.test}")
 
-repro_grade = fix_grade = None
 fix = None
-spec_file = Path("data/acceptance") / args.scenario / "acceptance.json"
-spec = json.loads(spec_file.read_text(encoding="utf-8")) if spec_file.exists() else None
-hidden = (
-    {"test_acceptance.py": (spec_file.parent / "test_acceptance.py").read_text("utf-8")}
-    if spec
-    else {}
-)
-if result.accepted and spec:  # grading only: OpsPilot never sees this
-    reference = apply_edits(
-        release(code, spec["service"], spec["version"]), [Edit(**e) for e in spec["reference_fix"]]
-    )
-    run = sandbox.run(reference | {REPRO_PATH: result.test}, ["tests"])
-    repro_grade = run.status == SuiteStatus.PASSED
-    print(f"GRADE repro: passes once fixed (hidden reference fix): {repro_grade} ({run.status})")
+key = load_spec(Path("data/acceptance") / args.scenario)  # grading only: OpsPilot never sees it
+repro_grade = grade_repro(code, sandbox, key[0], result) if key and result.accepted else None
+if repro_grade is not None:
+    print(f"GRADE repro: passes once fixed (hidden reference fix): {repro_grade}")
 
 if result.accepted:
     fix = make_fixer(model, code, sandbox)(report, result)
@@ -87,15 +69,9 @@ if result.accepted:
     if fix.accepted:
         print(f"\nFIX: {fix.explanation}\n" + "\n".join(fix.diff))
         print(f"sandbox: {fix.run.passed} passed (repro test + every existing test)")
-        if spec:
-            files = release(code, fix.service, fix.version)
-            fixed = apply_edits(files, fix.edits)
-            run = sandbox.run(
-                fixed | {REPRO_PATH: result.test} | hidden, ["tests", "test_acceptance.py"]
-            )
-            fix_grade = run.status == SuiteStatus.PASSED
-            print(f"GRADE fix: hidden acceptance test passes on OpsPilot's fix: {fix_grade}"
-                  f" ({run.status}, failing: {run.failing})")  # fmt: skip
+fix_grade = grade_fix(code, sandbox, *key, result, fix) if key and fix and fix.accepted else None
+if fix_grade is not None:
+    print(f"GRADE fix: hidden acceptance test passes on OpsPilot's fix: {fix_grade}")
 
 out = Path("logs/fixes")
 out.mkdir(parents=True, exist_ok=True)
