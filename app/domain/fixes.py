@@ -51,4 +51,24 @@ class SuiteRun(BaseModel):
     failed: int = 0
     errors: int = 0
     failing: list[str] = Field(default_factory=list)  # ids of failed/errored tests (max 20)
+    messages: dict[str, str] = Field(default_factory=dict)  # failing id -> first message line
     output: str = ""
+
+
+# How a test that really checks something fails: `assert x`, AssertionError, or pytest's own
+# "Failed: DID NOT RAISE" (pytest.raises). Anything else (AttributeError, ImportError...) means
+# the test itself is broken: it proves nothing about the problem.
+ASSERTION_STARTS = ("assert ", "AssertionError", "Failed: ")
+
+
+def is_assertion(message: str) -> bool:
+    return message.startswith(ASSERTION_STARTS)
+
+
+class ReproTest(BaseModel):
+    """What the LLM hands in when asked to reproduce a problem (R6c)."""
+
+    explanation: str = Field(
+        description="one or two sentences: what the test checks and why it fails today"
+    )
+    content: str = Field(description="the complete Python test file (pytest)")

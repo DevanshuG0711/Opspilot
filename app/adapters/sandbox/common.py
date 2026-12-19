@@ -52,15 +52,21 @@ def read_report(exit_code: int, report: Path, output: str) -> SuiteRun:
     internal error, 4 usage error, 5 no tests collected; other = killed (137 = out of memory)."""
     passed = failed = errors = 0
     failing: list[str] = []
+    messages: dict[str, str] = {}
     if report.is_file():
         for case in ElementTree.parse(report).getroot().iter("testcase"):
             name = f"{case.get('classname', '')}::{case.get('name', '')}"
-            if case.find("failure") is not None:
-                failed += 1
+            problem = case.find("failure")
+            if problem is None:
+                problem = case.find("error")
+            if problem is not None:
+                if problem.tag == "failure":
+                    failed += 1
+                else:
+                    errors += 1
                 failing.append(name)
-            elif case.find("error") is not None:
-                errors += 1
-                failing.append(name)
+                lines = (problem.get("message") or "").strip().splitlines()
+                messages[name] = lines[0][:300] if lines else ""
             elif case.find("skipped") is None:
                 passed += 1
     if exit_code == 0 and passed and not (failed or errors):
@@ -77,5 +83,6 @@ def read_report(exit_code: int, report: Path, output: str) -> SuiteRun:
         failed=failed,
         errors=errors,
         failing=failing[:MAX_FAILING],
+        messages={k: v for k, v in messages.items() if k in failing[:MAX_FAILING]},
         output=tail(output),
     )
