@@ -5,6 +5,7 @@ its file (so an edit cannot land somewhere unexpected), and only allowed source 
 release can be changed.
 """
 
+import difflib
 from enum import StrEnum
 
 from pydantic import BaseModel, Field
@@ -72,3 +73,31 @@ class ReproTest(BaseModel):
         description="one or two sentences: what the test checks and why it fails today"
     )
     content: str = Field(description="the complete Python test file (pytest)")
+
+
+class FixProposal(BaseModel):
+    """What the LLM hands in when asked to fix a reproduced problem (R6d)."""
+
+    explanation: str = Field(
+        description="two or three sentences: the cause and how the edits fix it"
+    )
+    edits: list[Edit] = Field(description="search/replace edits on the release's source files")
+
+
+def unified_diff(before: dict[str, str], after: dict[str, str]) -> list[str]:
+    """Unified diff (3 lines of context) of every file that changed between two file sets."""
+    lines: list[str] = []
+    for path in sorted(set(before) | set(after)):
+        old, new = before.get(path, ""), after.get(path, "")
+        if old != new:
+            lines += difflib.unified_diff(
+                old.splitlines(), new.splitlines(), f"a/{path}", f"b/{path}", lineterm=""
+            )
+    return lines
+
+
+def changed_lines(diff: list[str]) -> tuple[list[str], list[str]]:
+    """(added, removed) code lines of a unified diff, without the +/- marks."""
+    added = [line[1:] for line in diff if line.startswith("+") and not line.startswith("+++")]
+    removed = [line[1:] for line in diff if line.startswith("-") and not line.startswith("---")]
+    return added, removed
