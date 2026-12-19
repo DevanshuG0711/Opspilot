@@ -102,3 +102,40 @@ def build_email(
         "html": "<br>".join(escape(line) for line in lines),
         "link": link,
     }
+
+
+def build_fix_email(
+    record: IncidentRecord, fix_state: dict, base_url: str, known: set[str]
+) -> dict:
+    """R6e: "a code fix is ready for review". Numbers and checked names only, like build_email:
+    no paths (they look like web addresses), no diff, no LLM text. The diff is on the page."""
+    if not SAFE_ID.match(record.id):
+        raise ValueError("unexpected incident id")
+    fix = fix_state.get("fix") or {}
+    service = fix.get("service") if fix.get("service") in known else "unknown service"
+    version = fix.get("version") if SAFE_VERSION.match(fix.get("version") or "") else "?"
+    diff = fix.get("diff") or []
+    added = sum(1 for line in diff if line.startswith("+") and not line.startswith("+++"))
+    removed = sum(1 for line in diff if line.startswith("-") and not line.startswith("---"))
+    files = sum(1 for line in diff if line.startswith("+++"))
+    passed = int((fix.get("run") or {}).get("passed") or 0)
+    link = f"{base_url.rstrip('/')}/#{record.id}"
+    lines = [
+        f"OpsPilot wrote a code fix for incident {record.id}.",
+        f"Service: {service}, running release {version}",
+        f"Change: {files} file(s), +{added} -{removed} lines",
+        (
+            f"Tests in the sandbox: {passed} passed (a new test that reproduces the problem, and "
+            "every existing test)"
+        ),
+        "",
+        f"Review the diff and the test: {link}",
+        "Accept opens a pull request (never merged by OpsPilot). Only approvers can decide.",
+    ]
+    return {
+        "incident_id": record.id,
+        "subject": f"[OpsPilot] Code fix ready for review: {service} ({record.id})",
+        "text": "\n".join(lines),
+        "html": "<br>".join(escape(line) for line in lines),
+        "link": link,
+    }

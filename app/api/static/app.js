@@ -176,7 +176,7 @@ async function openIncident(id) {
   }
 
   if (d.decisions.length) {
-    box.append(decisionForm(d));
+    box.append(decisionForm(d.id, d.decisions, "decision", "Your decision"));
   } else if (inv && inv.waiting_for_approval) {
     box.append(el("p", "Waiting for an approver's decision.", "note"));
   }
@@ -205,6 +205,8 @@ async function openIncident(id) {
     box.append(done);
   }
 
+  if (d.fix) box.append(fixSection(d));
+
   const signals = section("Everything seen on these services");
   const table = el("table");
   const head = el("tr");
@@ -219,22 +221,76 @@ async function openIncident(id) {
   box.append(signals);
 }
 
-function decisionForm(d) {
+// R6e: the code fix OpsPilot wrote (thread <incident>-fix). Diff and test are shown as plain
+// text in <pre> (textContent), never rendered: they were written by an LLM.
+const PR_URL = /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/pull\/\d+$/;
+
+function fixSection(d) {
+  const f = d.fix;
+  const box = section("Code fix");
+  const repro = f.repro || {};
+  const fix = f.fix || {};
+  box.append(
+    facts([
+      ["Reproduced", repro.accepted ? "yes: a new test fails on the running release" : "no"],
+      ["Fix", fix.accepted ? "yes: the new test and every existing test pass" : fix.service ? "no passing fix" : ""],
+      ["Service", fix.service || repro.service],
+      ["Release", fix.version || repro.version],
+      ["Tests passed", fix.run ? fix.run.passed : ""],
+    ]),
+  );
+  if (fix.explanation) box.append(el("h4", "What the fix does"), el("p", fix.explanation));
+  if (fix.diff && fix.diff.length) box.append(el("h4", "Diff"), el("pre", fix.diff.join("\n"), "diff"));
+  if (repro.test) {
+    const details = el("details");
+    details.append(el("summary", "The test that reproduces it"), el("pre", repro.test.content));
+    box.append(details);
+  }
+  if (d.fix_decisions && d.fix_decisions.length) {
+    box.append(decisionForm(d.id, d.fix_decisions, "fix/decision", "Your decision on the code fix"));
+  } else if (f.waiting_for_approval) {
+    box.append(el("p", "Waiting for an approver's decision on the fix.", "note"));
+  }
+  if (f.approval) {
+    box.append(
+      facts([
+        ["Decision", f.approval.approved ? f.approval.decision : "rejected"],
+        ["By", f.approval.by],
+        ["At", when(f.approval.at)],
+      ]),
+    );
+  }
+  const pr = f.pull_request;
+  if (pr) {
+    if (pr.url && PR_URL.test(pr.url)) {
+      const link = el("a", `Pull request #${pr.number}${pr.draft ? " (draft)" : ""}`);
+      link.href = pr.url;
+      link.rel = "noopener noreferrer";
+      link.target = "_blank";
+      box.append(link);
+    } else if (pr.status) {
+      box.append(el("p", `Pull request: ${pr.status} ${pr.detail || ""}`, "note"));
+    }
+  }
+  return box;
+}
+
+function decisionForm(id, choices, path, title) {
   const form = el("div", null, "decide");
-  form.append(el("strong", "Your decision"));
+  form.append(el("strong", title));
   const comment = el("textarea");
   comment.maxLength = 500;
   comment.placeholder = "Comment (optional)";
   const status = el("p", "", "note");
   const buttons = el("div", null, "buttons");
-  for (const choice of d.decisions) {
+  for (const choice of choices) {
     const button = el("button", choice.replace("_", " & "), choice);
     button.type = "button";
     button.addEventListener("click", async () => {
-      if (!confirm(`${choice} for incident ${d.id}?`)) return;
+      if (!confirm(`${choice} for incident ${id}?`)) return;
       for (const b of buttons.children) b.disabled = true;
       try {
-        const result = await api(`/api/incidents/${encodeURIComponent(d.id)}/decision`, {
+        const result = await api(`/api/incidents/${encodeURIComponent(id)}/${path}`, {
           method: "POST",
           body: JSON.stringify({ decision: choice, comment: comment.value }),
         });

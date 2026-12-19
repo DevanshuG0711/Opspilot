@@ -60,3 +60,21 @@ class Sandbox(Protocol):
     `paths` = what pytest should run (e.g. ["tests", "test_new.py"])."""
 
     def run(self, files: dict[str, str], paths: list[str]) -> SuiteRun: ...
+
+
+class PullRequests(Protocol):
+    """WRITE access to the customer's repository (R6e): opens one pull request on a new
+    opspilot/<incident> branch. Like ActionExecutor it is never given to an LLM: only the fix
+    graph's last node uses it, after a signed human accept."""
+
+    def open(
+        self,
+        *,
+        branch: str,
+        service: str,
+        version: str,
+        files: dict[str, str],
+        title: str,
+        body: str,
+        draft: bool,
+    ) -> dict: ...

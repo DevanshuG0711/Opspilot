@@ -14,7 +14,7 @@ import uvicorn
 from app.api.app import ApiDeps, create_app
 from app.api.auth import check_secret
 from app.core.config import get_settings
-from app.persistence.investigations import read_investigation
+from app.persistence.investigations import read_fix, read_investigation
 from app.persistence.stores import open_stores
 
 parser = argparse.ArgumentParser()
@@ -40,6 +40,7 @@ with open_stores(settings.database_url.get_secret_value()) as db:
         users=db.users,
         jobs=db.jobs,
         investigation=lambda thread_id: read_investigation(db.saver, thread_id),
+        fix=lambda thread_id: read_fix(db.saver, thread_id),  # R6e: <incident>-fix
         jwt_secret=secret,
         behind_proxy=args.behind_proxy,
     )

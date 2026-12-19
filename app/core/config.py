@@ -42,6 +42,9 @@ class Settings(BaseSettings):
     code_repo: str | None = None
     # Fine-grained token: that ONE repository, Contents read-only. Not needed for a public repo.
     github_token: SecretStr | None = None
+    # R6e: a SECOND token, only for opening pull requests: that ONE repository, Contents +
+    # Pull requests read and write. Only the fix graph's last node uses it, after approval.
+    github_write_token: SecretStr | None = None
 
 
 def get_settings() -> Settings:

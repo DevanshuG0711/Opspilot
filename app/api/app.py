@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field
 
 from app.api.auth import TOKEN_LIFETIME, Principal, check_login, make_token, read_token
 from app.api.ratelimit import RateLimiter
+from app.domain.fixes import fix_thread
 from app.domain.incidents import IncidentRecord
 from app.domain.users import Role
 from app.persistence.incidents import IncidentStore
@@ -57,6 +58,7 @@ class ApiDeps:
     api_limit: RateLimiter = field(default_factory=lambda: RateLimiter(120, 60))  # per user
     # True only when a proxy we trust (Azure Container Apps ingress) is the sole way in
     behind_proxy: bool = False
+    fix: Callable[[str], dict | None] = lambda thread: None  # R6e: thread id -> code-fix state
 
 
 class LoginBody(BaseModel):
@@ -186,6 +188,7 @@ def create_app(deps: ApiDeps) -> FastAPI:
     @app.get("/api/incidents/{incident_id}")
     def incident(incident_id: str, who: Viewer):
         record, inv = load(incident_id)
+        fix = deps.fix(fix_thread(record.id))
         waiting = bool(inv and inv["waiting_for_approval"])
         kind = inv["request"].get("kind", "ops_action") if waiting else None
         return {
@@ -202,6 +205,12 @@ def create_app(deps: ApiDeps) -> FastAPI:
             ],
             "investigation": inv,
             "decisions": DECISIONS.get(kind, []) if who.role == Role.APPROVER else [],
+            "fix": fix,
+            "fix_decisions": (
+                DECISIONS["code_fix"]
+                if fix and fix["waiting_for_approval"] and who.role == Role.APPROVER
+                else []
+            ),
         }
 
     @app.post("/api/incidents/{incident_id}/decision", status_code=202)
@@ -225,6 +234,30 @@ def create_app(deps: ApiDeps) -> FastAPI:
         )
         if job is None:
             raise HTTPException(409, "a decision was already made for this incident")
+        return {"status": "queued", "decision": body.decision, "by": who.username}
+
+    @app.post("/api/incidents/{incident_id}/fix/decision", status_code=202)
+    def decide_fix(incident_id: str, body: DecisionBody, who: Approver):
+        """R6e: accept (pull request), review_accept (draft pull request) or reject a code fix."""
+        record, _ = load(incident_id)
+        fix = deps.fix(fix_thread(record.id))
+        if not fix or not fix["waiting_for_approval"]:
+            raise HTTPException(409, "no code fix is waiting for a decision")
+        if body.decision not in DECISIONS["code_fix"]:
+            raise HTTPException(422, f"decision must be one of {DECISIONS['code_fix']}")
+        answer = {
+            "approved": body.decision in YES,
+            "by": who.username,  # from the signed token, not from the request
+            "comment": body.comment,
+            "decision": body.decision,
+        }
+        job = deps.jobs.enqueue(
+            "resume",
+            {"incident_id": record.id, "thread_id": fix_thread(record.id), "answer": answer},
+            dedup_key=f"resume-fix:{record.id}",  # the first decision wins
+        )
+        if job is None:
+            raise HTTPException(409, "a decision was already made for this code fix")
         return {"status": "queued", "decision": body.decision, "by": who.username}
 
     app.mount("/static", StaticFiles(directory=STATIC), name="static")

@@ -101,3 +101,8 @@ def changed_lines(diff: list[str]) -> tuple[list[str], list[str]]:
     added = [line[1:] for line in diff if line.startswith("+") and not line.startswith("+++")]
     removed = [line[1:] for line in diff if line.startswith("-") and not line.startswith("---")]
     return added, removed
+
+
+def fix_thread(incident_id: str) -> str:
+    """R6e: the code-fix graph's thread, next to the investigation's (thread = incident id)."""
+    return f"{incident_id}-fix"

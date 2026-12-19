@@ -8,6 +8,9 @@ Usage:
     --once: run every job that is due, then stop.
     --code (R5e): the code specialist reads the running release's source: GitHub when
     CODE_REPO is set (tag <service>-<version>), else data/customer_code.
+    --fix (R6e, needs Docker): when a report says the code must change, a `code_fix` job
+    reproduces the problem with a test, writes a fix, tests both in the Docker sandbox and asks
+    an approver (thread <incident>-fix). Accept opens a pull request with GITHUB_WRITE_TOKEN.
 PLATFORM=containerapps (R4c): deploy history from Container Apps revisions, and --execute acts
 there (rollback = an earlier revision's containers, restart = restart the live revision).
 Otherwise the local platform and the running scenario's deploys file.
@@ -28,17 +31,22 @@ from pathlib import Path
 from langgraph.types import Command
 
 from app.adapters.code.factory import build_code_reader
+from app.adapters.code.github_pr import GitHubPullRequests
 from app.adapters.executor.local import LocalExecutor, LocalPlatform
 from app.adapters.notify.logic_apps import build_notifier
+from app.adapters.sandbox.docker import DockerSandbox, docker_available
 from app.adapters.telemetry.appinsights import build_appinsights_telemetry
 from app.adapters.telemetry.local import KNOWN_SERVICES
 from app.agents.execution import make_execute
+from app.agents.fix_flow import build_fix_graph
 from app.core.config import get_settings
+from app.domain.fixes import fix_thread
 from app.evals.scoring import score_answer
-from app.persistence.investigations import read_investigation
+from app.persistence.investigations import read_fix, read_investigation
 from app.persistence.stores import open_stores
+from app.services.code_fix import build_fix_flow, make_open_pr
 from app.services.investigation import build_investigation, build_resume_graph
-from app.services.notifications import build_email
+from app.services.notifications import build_email, build_fix_email
 from app.worker.runner import run_one
 
 parser = argparse.ArgumentParser()
@@ -46,6 +54,7 @@ parser.add_argument("--once", action="store_true")
 parser.add_argument("--execute", action="store_true", help="carry out approved actions")
 parser.add_argument("--critic", action="store_true")
 parser.add_argument("--code", action="store_true", help="read the running source code (R5)")
+parser.add_argument("--fix", action="store_true", help="reproduce + fix code problems (R6)")
 parser.add_argument("--every", type=int, default=5, help="seconds to wait when the queue is empty")
 args = parser.parse_args()
 
@@ -68,6 +77,24 @@ def deploys_file() -> Path:
     if name and (SCENARIOS / name / "deploys.jsonl").exists():
         return SCENARIOS / name / "deploys.jsonl"
     return Path("data/deploys.jsonl")
+
+
+class DeployHistory:
+    """All the code-fix flow needs from telemetry: a service's deploys (running version)."""
+
+    def __init__(self, deploys):
+        self._deploys = deploys
+
+    def get_deploys(self, service: str) -> list[dict]:
+        return self._deploys(service)
+
+
+def file_deploys(path: Path):
+    def read(service: str) -> list[dict]:
+        rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
+        return [d for d in rows if d["service"] == service]
+
+    return read
 
 
 def print_result(result: dict) -> None:
@@ -111,6 +138,15 @@ def make_handlers(db, notifier):
     code = build_code_reader(settings, KNOWN_SERVICES) if args.code else None
     if args.code and code is None:
         sys.exit("--code needs CODE_REPO (GitHub) or the data/customer_code folder")
+    if args.fix and not (code and docker_available()):
+        sys.exit("--fix needs --code and a running Docker (the test sandbox)")
+    write_token = settings.github_write_token
+    prs = (
+        GitHubPullRequests(settings.code_repo, KNOWN_SERVICES, write_token.get_secret_value())
+        if args.fix and settings.code_repo and write_token
+        else None
+    )
+    open_pr = make_open_pr(prs, db.executions, code, KNOWN_SERVICES) if prs else None
 
     def queue_email(incident_id: str) -> None:
         db.jobs.enqueue("notify", {"incident_id": incident_id}, dedup_key=f"notify:{incident_id}")
@@ -142,6 +178,58 @@ def make_handlers(db, notifier):
             alert = json.dumps(payload["alert"], indent=2)
             print_result(graph.invoke({"alert": alert, "findings": []}, config))
         queue_email(record.id)  # one email per incident, whatever happened above
+        if args.fix:  # the code_fix job checks whether the report asks for a code change
+            db.jobs.enqueue(
+                "code_fix", {"incident_id": record.id}, dedup_key=f"code_fix:{record.id}"
+            )
+
+    def code_fix(payload: dict) -> None:
+        """R6e: reproduce -> fix -> ask an approver (paused in thread <incident>-fix)."""
+        record = db.incidents.get(payload["incident_id"])
+        report = payload.get("report")  # only scripts/demo_fix.py hands one in
+        if report is None:
+            inv = read_investigation(db.saver, record.thread_id) if record.thread_id else None
+            report = (inv or {}).get("report") or {}
+        if not report.get("change_code") or not report.get("code_locations"):
+            print(f"  {record.id}: the report asks for no code change: no fix")
+            return
+        scenario = payload.get("scenario")
+        if scenario and (SCENARIOS / scenario / "deploys.jsonl").exists():
+            history = DeployHistory(file_deploys(SCENARIOS / scenario / "deploys.jsonl"))
+        else:
+            history = DeployHistory(deploys or file_deploys(deploys_file()))
+        graph = build_fix_flow(
+            model, code, DockerSandbox(), history, KNOWN_SERVICES,
+            checkpointer=db.saver, prs=prs, ledger=db.executions,
+        )  # fmt: skip
+        config = {"configurable": {"thread_id": fix_thread(record.id)}}
+        saved = graph.get_state(config)
+        if saved.values and (not saved.next or any(t.interrupts for t in saved.tasks)):
+            print(f"  {record.id}: code fix already made, nothing to redo")
+            return
+        print(f"  {record.id}: reproducing and fixing")
+        state = graph.invoke(
+            None if saved.values else {"incident_id": record.id, "report": report}, config
+        )
+        repro, fix = state.get("repro") or {}, state.get("fix") or {}
+        print(f"    REPRO {'accepted' if repro.get('accepted') else 'not reproduced'}"
+              f" after {len(repro.get('attempts', []))} tries")  # fmt: skip
+        if fix:
+            print(f"    FIX   {'accepted' if fix['accepted'] else 'no passing fix'}"
+                  f" after {len(fix['attempts'])} tries")  # fmt: skip
+        if fix.get("accepted"):
+            print("    " + "\n    ".join(fix["diff"]))
+            db.jobs.enqueue(
+                "notify_fix", {"incident_id": record.id}, dedup_key=f"notify_fix:{record.id}"
+            )
+
+    def notify_fix(payload: dict) -> None:
+        record = db.incidents.get(payload["incident_id"])
+        email = build_fix_email(
+            record, read_fix(db.saver, fix_thread(record.id)) or {}, BASE_URL, KNOWN_SERVICES
+        )
+        notifier.send(email)
+        print(f"  {record.id}: email sent: {email['subject']}")
 
     def notify(payload: dict) -> None:
         record = db.incidents.get(payload["incident_id"])
@@ -152,6 +240,8 @@ def make_handlers(db, notifier):
 
     def resume(payload: dict) -> None:
         config = {"configurable": {"thread_id": payload["thread_id"]}}
+        if payload["thread_id"] == fix_thread(payload["incident_id"]):
+            return resume_fix(payload, config)
         graph = build_resume_graph(db.saver, execute)
         saved = graph.get_state(config)
         if saved.next == ("human_approval",):
@@ -169,7 +259,30 @@ def make_handlers(db, notifier):
         elif result["approval"]["approved"] and not execute:
             print("    approved, but this worker runs without --execute: nothing was changed")
 
-    return {"investigate": investigate, "notify": notify, "resume": resume}, queue_email
+    def resume_fix(payload: dict, config: dict) -> None:
+        graph = build_fix_graph(_never, _never, open_pr, db.saver)  # nothing is redone
+        saved = graph.get_state(config)
+        if saved.next == ("human_approval",):
+            state = graph.invoke(Command(resume=payload["answer"]), config)
+        elif saved.next and open_pr:
+            state = graph.invoke(None, config)  # crashed after the decision; ledger: once
+        else:
+            print(f"  {payload['incident_id']}: no code fix to resume (next: {saved.next})")
+            return
+        print(f"  {payload['incident_id']}: FIX DECISION {json.dumps(state['approval'])}")
+        if "pull_request" in state:
+            print(f"  {payload['incident_id']}: PULL REQUEST {json.dumps(state['pull_request'])}")
+        elif state["approval"]["approved"] and not open_pr:
+            print("    accepted, but no GITHUB_WRITE_TOKEN / --fix here: no pull request opened")
+
+    handlers = {"investigate": investigate, "notify": notify, "resume": resume}
+    if args.fix:
+        handlers |= {"code_fix": code_fix, "notify_fix": notify_fix}
+    return handlers, queue_email
+
+
+def _never(*args):
+    raise RuntimeError("a resume never reproduces or fixes again")
 
 
 with open_stores(settings.database_url.get_secret_value()) as db:
@@ -181,7 +294,8 @@ with open_stores(settings.database_url.get_secret_value()) as db:
             queue_email(job.payload["incident_id"])
 
     print(
-        f"worker {WORKER}: execute={args.execute}, code={args.code}, platform={settings.platform},"
+        f"worker {WORKER}: execute={args.execute}, code={args.code}, fix={args.fix},"
+        f" platform={settings.platform},"
         f" emails via {BASE_URL}"
     )
     try:
