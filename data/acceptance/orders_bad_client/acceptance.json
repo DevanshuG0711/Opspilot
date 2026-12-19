@@ -1,0 +1,12 @@
+{
+  "service": "orders-api",
+  "version": "v2.4.0",
+  "why": "payments-api takes the field 'amount' in currency units",
+  "reference_fix": [
+    {
+      "file": "app/payments_client.py",
+      "old": "json={\"amount_cents\": round(amount * 100)}",
+      "new": "json={\"amount\": amount}"
+    }
+  ]
+}

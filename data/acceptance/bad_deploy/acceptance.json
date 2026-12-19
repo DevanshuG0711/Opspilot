@@ -1,0 +1,12 @@
+{
+  "service": "payments-api",
+  "version": "v1.4.2",
+  "why": "the default pool size must fit peak traffic again (20, as before v1.4.2)",
+  "reference_fix": [
+    {
+      "file": "app/config.py",
+      "old": "DB_POOL_SIZE = int(os.getenv(\"DB_POOL_SIZE\", \"5\"))",
+      "new": "DB_POOL_SIZE = int(os.getenv(\"DB_POOL_SIZE\", \"20\"))"
+    }
+  ]
+}

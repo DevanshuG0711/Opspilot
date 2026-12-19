@@ -1,0 +1,22 @@
+{
+  "service": "payments-api",
+  "version": "v1.4.2",
+  "why": "the idempotency store must keep a bounded number of recent charges",
+  "reference_fix": [
+    {
+      "file": "app/charges.py",
+      "old": "import uuid\n",
+      "new": "import uuid\nfrom collections import OrderedDict\n"
+    },
+    {
+      "file": "app/charges.py",
+      "old": "_processed: dict[str, dict] = {}\n",
+      "new": "_processed: OrderedDict[str, dict] = OrderedDict()\nMAX_REMEMBERED = 10_000\n"
+    },
+    {
+      "file": "app/charges.py",
+      "old": "    _processed[key] = result\n",
+      "new": "    _processed[key] = result\n    while len(_processed) > MAX_REMEMBERED:\n        _processed.popitem(last=False)\n"
+    }
+  ]
+}
