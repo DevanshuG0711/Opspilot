@@ -1,6 +1,7 @@
 from datetime import datetime
 from typing import Protocol
 
+from app.domain.fixes import SuiteRun
 from app.domain.problems import Problem
 
 
@@ -51,3 +52,11 @@ class ActionExecutor(Protocol):
     def execute(self, action: dict, key: str) -> dict: ...  # key: at most once per key
 
     def verify(self) -> dict: ...  # after acting: did it help? {"ok": bool, "detail": str}
+
+
+class Sandbox(Protocol):
+    """Runs a release's test suite (R6) somewhere it cannot hurt: no network, no secrets, limits.
+    `files` = every file of the release (path -> text, possibly with OpsPilot's edits);
+    `paths` = what pytest should run (e.g. ["tests", "test_new.py"])."""
+
+    def run(self, files: dict[str, str], paths: list[str]) -> SuiteRun: ...

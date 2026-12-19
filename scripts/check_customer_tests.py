@@ -1,4 +1,4 @@
-"""R6a: prove the test data is right, before any agent writes a fix.
+"""R6a/R6b: prove the test data is right, before any agent writes a fix.
 
 1. The customer's own tests pass on EVERY release (like real CI, they missed the problems).
 2. Each hidden acceptance test (data/acceptance/<scenario>) FAILS on the running release with
@@ -6,83 +6,72 @@
 3. ...and PASSES, with the customer's tests too, once the reference fix is applied.
 
 Usage:
-    python scripts/check_customer_tests.py --python <interpreter with the customer's deps>
-The customer code has its own `app` package and dependencies (redis, psycopg...), so it runs
-in a separate interpreter, in a temporary copy, never inside OpsPilot's own process.
-R6b replaces the interpreter with the Docker sandbox.
+    python scripts/check_customer_tests.py              # in the Docker sandbox (R6b)
+    python scripts/check_customer_tests.py --python X   # local interpreter X, NO isolation
+The customer code has its own `app` package and dependencies (redis, psycopg...), so it never
+runs inside OpsPilot's own process.
 """
 
 import argparse
 import json
-import shutil
-import subprocess
 import sys
-import tempfile
+import time
 from pathlib import Path
 
-from app.domain.fixes import Edit, apply_edits
+from app.adapters.code.local import LocalCodeSnapshots
+from app.adapters.sandbox.docker import DockerSandbox, docker_available
+from app.adapters.sandbox.local import LocalPythonRunner
+from app.adapters.telemetry.local import KNOWN_SERVICES
+from app.domain.fixes import Edit, SuiteRun, SuiteStatus, apply_edits
 
 CODE = Path("data/customer_code")
 ACCEPTANCE = Path("data/acceptance")
 
 
-def copy_release(service: str, version: str, target: Path) -> Path:
-    folder = target / f"{service}-{version}"
-    shutil.copytree(CODE / service / version, folder)
-    return folder
-
-
-def pytest(python: str, folder: Path, *paths: str) -> tuple[int, str]:
-    run = subprocess.run(
-        [python, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-rfE", *paths],
-        cwd=folder,  # `python -m` puts this folder first: the customer's `app`, never ours
-        capture_output=True,
-        text=True,
-        timeout=300,
-        check=False,
-    )
-    lines = (run.stdout + run.stderr).strip().splitlines()
-    return run.returncode, lines[-1] if lines else ""
+def show(run: SuiteRun) -> str:
+    return f"{run.status} ({run.passed} passed, {run.failed} failed, {run.errors} errors)"
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--python", default=sys.executable)
-    python = parser.parse_args().python
+    parser.add_argument("--python", help="run with this interpreter instead of Docker")
+    args = parser.parse_args()
+    if args.python:
+        sandbox, where = LocalPythonRunner(args.python), f"local {args.python} (no isolation)"
+    elif docker_available():
+        sandbox, where = DockerSandbox(), "Docker sandbox"
+    else:
+        sys.exit("Docker is not running: start Docker Desktop, or pass --python")
+    print(f"running in: {where}")
+    code = LocalCodeSnapshots(CODE, KNOWN_SERVICES)
+
+    def release(service: str, version: str) -> dict[str, str]:
+        return {path: code.text(service, version, path) for path in code.files(service, version)}
+
     problems = []
-    with tempfile.TemporaryDirectory() as tmp:
-        work = Path(tmp)
-        for release in sorted(p for p in CODE.glob("*/*") if p.is_dir()):
-            service, version = release.parent.name, release.name
-            code, summary = pytest(python, copy_release(service, version, work / "own"), "tests")
-            print(f"own tests  {service} {version}: {summary}")
-            if code != 0:
-                problems.append(f"{service} {version}: own tests do not pass")
+    for folder in sorted(p for p in CODE.glob("*/*") if p.is_dir()):
+        service, version = folder.parent.name, folder.name
+        start = time.monotonic()
+        run = sandbox.run(release(service, version), ["tests"])
+        print(f"own tests  {service} {version}: {show(run)} in {time.monotonic() - start:.0f} s")
+        if run.status != SuiteStatus.PASSED:
+            problems.append(f"{service} {version}: own tests do not pass\n{run.output[-800:]}")
 
-        for case in sorted(p for p in ACCEPTANCE.iterdir() if p.is_dir()):
-            spec = json.loads((case / "acceptance.json").read_text(encoding="utf-8"))
-            service, version = spec["service"], spec["version"]
+    for case in sorted(p for p in ACCEPTANCE.iterdir() if p.is_dir()):
+        spec = json.loads((case / "acceptance.json").read_text(encoding="utf-8"))
+        files = release(spec["service"], spec["version"])
+        hidden = {"test_acceptance.py": (case / "test_acceptance.py").read_text(encoding="utf-8")}
 
-            broken = copy_release(service, version, work / f"broken-{case.name}")
-            shutil.copy(case / "test_acceptance.py", broken / "test_acceptance.py")
-            code, summary = pytest(python, broken, "test_acceptance.py")
-            print(f"acceptance {case.name} on {version} as released: {summary}")
-            if code != 1 or " error" in summary:  # 1 = tests ran and failed
-                problems.append(f"{case.name}: acceptance test does not fail cleanly as released")
+        run = sandbox.run(files | hidden, ["test_acceptance.py"])
+        print(f"acceptance {case.name} as released:     {show(run)}")
+        if run.status != SuiteStatus.FAILED:  # must fail as a test, not crash
+            problems.append(f"{case.name}: acceptance test does not fail cleanly as released")
 
-            fixed = copy_release(service, version, work / f"fixed-{case.name}")
-            files = {
-                p.relative_to(fixed).as_posix(): p.read_text(encoding="utf-8")
-                for p in fixed.rglob("*.py")
-            }
-            edits = [Edit(**e) for e in spec["reference_fix"]]
-            for path, text in apply_edits(files, edits).items():
-                (fixed / path).write_text(text, encoding="utf-8", newline="\n")
-            shutil.copy(case / "test_acceptance.py", fixed / "test_acceptance.py")
-            code, summary = pytest(python, fixed, "tests", "test_acceptance.py")
-            print(f"acceptance {case.name} with reference fix:   {summary}")
-            if code != 0:
-                problems.append(f"{case.name}: reference fix does not pass")
+        fixed = apply_edits(files, [Edit(**e) for e in spec["reference_fix"]])
+        run = sandbox.run(fixed | hidden, ["tests", "test_acceptance.py"])
+        print(f"acceptance {case.name} with reference fix: {show(run)}")
+        if run.status != SuiteStatus.PASSED:
+            problems.append(f"{case.name}: reference fix does not pass\n{run.output[-800:]}")
 
     print("\nOK: test data is sound" if not problems else "\nPROBLEMS:\n- " + "\n- ".join(problems))
     sys.exit(1 if problems else 0)

@@ -5,6 +5,8 @@ its file (so an edit cannot land somewhere unexpected), and only allowed source 
 release can be changed.
 """
 
+from enum import StrEnum
+
 from pydantic import BaseModel, Field
 
 from app.domain.code import allowed_path
@@ -31,3 +33,22 @@ def apply_edits(files: dict[str, str], edits: list[Edit]) -> dict[str, str]:
             raise ValueError(f"edit {n}: old text occurs {found} times in {edit.file}, not once")
         changed[edit.file] = changed[edit.file].replace(edit.old, edit.new)
     return changed
+
+
+class SuiteStatus(StrEnum):
+    PASSED = "passed"  # every test ran and passed
+    FAILED = "failed"  # tests ran; at least one failed (and none errored)
+    ERROR = "error"  # could not run cleanly: import/collection error, crash, killed, no tests
+    TIMEOUT = "timeout"
+
+
+class SuiteRun(BaseModel):
+    """What one test run in the sandbox showed. `output` is the tail of pytest's output: text the
+    customer's code and tests printed, so it is data, never instructions."""
+
+    status: SuiteStatus
+    passed: int = 0
+    failed: int = 0
+    errors: int = 0
+    failing: list[str] = Field(default_factory=list)  # ids of failed/errored tests (max 20)
+    output: str = ""
