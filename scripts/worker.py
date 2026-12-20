@@ -55,6 +55,7 @@ parser.add_argument("--execute", action="store_true", help="carry out approved a
 parser.add_argument("--critic", action="store_true")
 parser.add_argument("--code", action="store_true", help="read the running source code (R5)")
 parser.add_argument("--fix", action="store_true", help="reproduce + fix code problems (R6)")
+parser.add_argument("--memory", action="store_true", help="search past incidents as hints (R7c)")
 parser.add_argument("--every", type=int, default=5, help="seconds to wait when the queue is empty")
 args = parser.parse_args()
 
@@ -119,9 +120,11 @@ def print_result(result: dict) -> None:
 
 def make_handlers(db, notifier):
     from app.adapters.llm.factory import build_chat_model
+    from app.adapters.memory.factory import build_incident_memory
     from app.adapters.runbooks.factory import build_runbook_search
 
     model, runbooks = build_chat_model(settings), build_runbook_search(settings)
+    memory = build_incident_memory(settings, db.incidents.connect) if args.memory else None
     azure = None
     if settings.platform == "containerapps":
         from app.adapters.executor.container_apps import ContainerAppsExecutor, build_container_apps
@@ -164,6 +167,9 @@ def make_handlers(db, notifier):
             critic=args.critic,
             checkpointer=db.saver,
             code=code,
+            memory=memory,
+            problem_keys=[t.problem.key for t in record.paging],
+            incident_id=record.id,
         )
         saved = graph.get_state(config)
         if saved.values and (not saved.next or any(t.interrupts for t in saved.tasks)):
@@ -295,7 +301,7 @@ with open_stores(settings.database_url.get_secret_value()) as db:
 
     print(
         f"worker {WORKER}: execute={args.execute}, code={args.code}, fix={args.fix},"
-        f" platform={settings.platform},"
+        f" memory={args.memory}, platform={settings.platform},"
         f" emails via {BASE_URL}"
     )
     try:

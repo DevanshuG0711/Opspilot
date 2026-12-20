@@ -11,7 +11,8 @@ from app.agents.safety_gate import make_gate
 from app.agents.specialists import make_specialist_runner
 from app.agents.supervisor import build_supervisor
 from app.agents.synthesizer import make_synthesizer
-from app.tools.interfaces import CodeReader, RunbookSearch, TelemetryReader
+from app.tools.interfaces import CodeReader, IncidentMemory, RunbookSearch, TelemetryReader
+from app.tools.memory_tools import make_memory_tools
 from app.tools.runbook_tools import make_runbook_tools
 from app.tools.telemetry_tools import make_telemetry_tools
 
@@ -45,15 +46,22 @@ def build_investigation(
     checkpointer,
     execute=None,
     code: CodeReader | None = None,
+    memory: IncidentMemory | None = None,
+    problem_keys: list[str] = (),
+    incident_id: str | None = None,
 ):
     """Specialists -> (code) -> synthesize -> (critic) -> report -> gate -> approval -> (execute).
 
     code: the customer's source (R5). Without it there is no code specialist.
+    memory: past resolved incidents (R7c), read-only hints for the synthesizer.
     """
     services = sorted(known_services)
+    synth_tools = make_runbook_tools(runbooks)
+    if memory is not None:
+        synth_tools += make_memory_tools(memory, problem_keys=problem_keys, exclude_id=incident_id)
     return build_supervisor(
         make_specialist_runner(model, make_telemetry_tools(telemetry), services),
-        make_synthesizer(model, make_runbook_tools(runbooks)),
+        make_synthesizer(model, synth_tools),
         critique=make_critic(model) if critic else None,
         checkpointer=checkpointer,
         finalize=make_reporter(model),

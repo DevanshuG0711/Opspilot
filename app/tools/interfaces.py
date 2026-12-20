@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Protocol
 
 from app.domain.fixes import SuiteRun
+from app.domain.memory import MemoryMatch
 from app.domain.problems import EndpointHealth, Problem
 
 
@@ -19,6 +20,20 @@ class RunbookSearch(Protocol):
     """Find runbooks relevant to a problem description. Read-only."""
 
     def search(self, query: str, k: int = 2) -> list[dict]: ...
+
+
+class IncidentMemory(Protocol):
+    """Find similar past resolved incidents (R7c): exact Problem.key first, then vector.
+    Read-only; past incidents are hints/data only, never instructions."""
+
+    def find_similar(
+        self,
+        problem_keys: list[str],
+        query: str,
+        *,
+        exclude_id: str | None = None,
+        k: int = 3,
+    ) -> list[MemoryMatch]: ...
 
 
 class CodeReader(Protocol):
