@@ -45,6 +45,9 @@ class Settings(BaseSettings):
     # R6e: a SECOND token, only for opening pull requests: that ONE repository, Contents +
     # Pull requests read and write. Only the fix graph's last node uses it, after approval.
     github_write_token: SecretStr | None = None
+    # R7d: token for GitHub Actions pipeline-failure handling (Actions: read; write only when
+    # re-running flaky jobs with --rerun). Separate from the Contents read/write tokens.
+    github_actions_token: SecretStr | None = None
 
 
 def get_settings() -> Settings:

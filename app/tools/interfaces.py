@@ -102,3 +102,19 @@ class PullRequests(Protocol):
         body: str,
         draft: bool,
     ) -> dict: ...
+
+
+class PipelineReader(Protocol):
+    """R7d: read failed CI pipeline runs and their logs. Read-only."""
+
+    def failed_runs(self, limit: int = 10) -> list[dict]: ...
+
+    def run(self, run_id: int) -> dict: ...
+
+    def failed_log(self, run_id: int) -> str: ...
+
+
+class PipelineRerunner(Protocol):
+    """R7d: WRITE access to re-run failed jobs in a CI run. Never given to an LLM."""
+
+    def rerun_failed(self, run_id: int) -> dict: ...
