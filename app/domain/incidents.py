@@ -33,3 +33,4 @@ class IncidentRecord(Incident):
     resolved_at: datetime | None = None
     thread_id: str | None = None  # set once an investigation was started for it
     fix_loop: dict | None = None  # R6f: where the code fix is (services/fix_loop.py)
+    postmortem: dict | None = None  # R7b: facts + optional AI explanation (services/postmortem.py)

@@ -207,6 +207,7 @@ def create_app(deps: ApiDeps) -> FastAPI:
             "decisions": DECISIONS.get(kind, []) if who.role == Role.APPROVER else [],
             "fix": fix,
             "fix_loop": record.fix_loop,  # R6f: released? deployed? stayed gone?
+            "postmortem": record.postmortem,  # R7b: facts + optional AI-generated explanation
             "fix_decisions": (
                 DECISIONS["code_fix"]
                 if fix and fix["waiting_for_approval"] and who.role == Role.APPROVER

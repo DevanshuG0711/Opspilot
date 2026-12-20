@@ -206,6 +206,7 @@ async function openIncident(id) {
   }
 
   if (d.fix) box.append(fixSection(d));
+  if (d.postmortem) box.append(postmortemSection(d.postmortem));
 
   const signals = section("Everything seen on these services");
   const table = el("table");
@@ -283,6 +284,50 @@ function fixSection(d) {
       box.append(link);
     } else if (pr.status) {
       box.append(el("p", `Pull request: ${pr.status} ${pr.detail || ""}`, "note"));
+    }
+  }
+  return box;
+}
+
+// R7b: postmortem keeps record-derived facts separate from the clearly labeled AI explanation.
+// All text goes through textContent (never innerHTML).
+function postmortemSection(pm) {
+  const box = section("Postmortem");
+  const f = pm.facts || {};
+  const min = (v) => (typeof v === "number" ? `${v.toFixed(1)} min` : "-");
+  box.append(
+    el("h4", "Facts (from OpsPilot records)"),
+    facts([
+      ["Generated", when(pm.generated_at)],
+      ["Time to detect", min(f.time_to_detect_minutes)],
+      ["Time to approval", min(f.time_to_approval_minutes)],
+      ["Time to recovery", min(f.time_to_recovery_minutes)],
+      ["Total duration", min(f.duration_minutes)],
+      ["Root cause", f.root_cause_service || "-"],
+      ["Cause class", f.cause_class || "-"],
+    ]),
+  );
+  if (Array.isArray(f.timeline) && f.timeline.length) {
+    box.append(
+      el("h4", "Timeline"),
+      list(f.timeline.map((e) => `${when(e.at)} [${e.source}] ${e.label}${e.detail ? " - " + e.detail : ""}`)),
+    );
+  }
+  box.append(el("h4", "Explanation (AI-generated)"));
+  box.append(el("p", pm.narrative_note || "", "note"));
+  if (pm.narrative) {
+    const n = pm.narrative;
+    box.append(
+      facts([
+        ["Model", pm.narrative_model || "-"],
+        ["Summary", n.summary],
+        ["What happened", n.what_happened],
+        ["Why it happened", n.why_it_happened],
+        ["How it was fixed", n.how_it_was_fixed],
+      ]),
+    );
+    if (Array.isArray(n.follow_ups) && n.follow_ups.length) {
+      box.append(el("h4", "Follow-ups"), list(n.follow_ups));
     }
   }
   return box;
