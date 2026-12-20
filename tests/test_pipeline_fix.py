@@ -127,6 +127,13 @@ def test_excerpt_strips_ansi_and_caps_length():
     assert len(out) <= 400
 
 
+def test_classify_matches_timestamped_github_actions_failed_line():
+    log = "2026-12-19T20:45:09.5152738Z FAILED tests/test_sandbox.py::test_timeout\n"
+    verdict = classify_failure(PipelineRun(**_run()), log, SERVICES)
+    assert verdict.kind == FailureKind.REAL
+    assert "pytest FAILED" in verdict.signals
+
+
 def test_extract_logs_skips_traversal_and_rejects_bad_zip():
     good = _make_zip(
         {

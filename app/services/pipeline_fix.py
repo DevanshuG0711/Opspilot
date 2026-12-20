@@ -38,7 +38,7 @@ REAL_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("NameError", re.compile(r"\bNameError\b")),
     ("TypeError", re.compile(r"\bTypeError\b")),
     ("AttributeError", re.compile(r"\bAttributeError\b")),
-    ("pytest FAILED", re.compile(r"^FAILED\s+\S+", re.MULTILINE)),
+    ("pytest FAILED", re.compile(r"^(?:\d{4}-\d{2}-\d{2}T[\d:.]+Z\s+)?FAILED\s+\S+", re.MULTILINE)),
     ("ruff check error", re.compile(r"\bFound\s+\d+\s+error", re.IGNORECASE)),
     ("mypy error", re.compile(r"\berror:\s+.+\[.+\]")),
 ]

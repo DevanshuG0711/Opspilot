@@ -8,10 +8,17 @@ Plain Python only: no database, no LLM, no network.
 """
 
 import math
+import re
 from datetime import UTC, datetime
 
 from app.domain.incidents import IncidentRecord
 from app.domain.memory import MemoryEntry, MemoryMatch
+from app.domain.problems import ProblemKind
+from app.services.alerts import SAFE_ENDPOINT
+
+# Only short plain identifiers may enter `summary_text`; attacker-controlled URLs/messages
+# stay out so persistent prompt injection cannot travel through incident memory.
+SAFE_SUMMARY_SIG = re.compile(r"^[A-Za-z0-9_.:/-]{1,80}$")
 
 # Cosine similarity cut-off. Measured on 7 local resolved incidents (embed-small, 2026-12-20):
 # matching queries scored >= 0.6145 (0.6401 config rollback, 0.7752 orders-only); unrelated
@@ -30,6 +37,22 @@ def _norm_dt(dt: datetime | None) -> datetime:
 def _safe_keys(record: IncidentRecord) -> list[str]:
     source = record.paging or record.problems
     return sorted({t.problem.key for t in source})
+
+
+def _safe_summary_keys(record: IncidentRecord) -> list[str]:
+    source = record.paging or record.problems
+    out = set()
+    for t in source:
+        p = t.problem
+        sig = p.signature
+        if (
+            p.kind == ProblemKind.FAILED_REQUESTS and SAFE_ENDPOINT.match(sig)
+        ) or SAFE_SUMMARY_SIG.match(sig):
+            safe_sig = sig
+        else:
+            safe_sig = "<redacted>"
+        out.add(f"{p.service}|{p.kind}|{safe_sig}")
+    return sorted(out)
 
 
 def _summary_text(
@@ -80,6 +103,7 @@ def build_memory_entry(
     approval = (inv or {}).get("approval") or {}
     execution = (inv or {}).get("execution") or {}
     keys = _safe_keys(record)
+    summary_keys = _safe_summary_keys(record)
     root = report.get("root_cause_service")
     cause_class = report.get("cause_class")
     change_code = report.get("change_code")
@@ -93,7 +117,7 @@ def build_memory_entry(
     fix_loop_stage = (record.fix_loop or {}).get("stage")
     summary = _summary_text(
         services=list(record.services),
-        problem_keys=keys,
+        problem_keys=summary_keys,
         root_cause_service=root,
         cause_class=cause_class,
         change_code=change_code,
